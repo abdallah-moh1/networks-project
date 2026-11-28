@@ -17,7 +17,7 @@ async def websocket_endpoint(websocket: WebSocket, username: str):
         while True:
             try:
                 message = await websocket.receive_json()
-            except json.JSONDecodeError:
+            except (json.JSONDecodeError, UnicodeDecodeError):
                 logger.warning(f"Invalid JSON from user {username!r} at {client_ip}")
                 if connection_manager.get_connection(username) is not websocket:
                     break
