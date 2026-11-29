@@ -1,4 +1,5 @@
 from app.utils import logger
+from app.websocket_messages import ServerWebSocketMessageType
 from fastapi import WebSocket, WebSocketDisconnect
 
 
@@ -71,7 +72,7 @@ class ConnectionManager:
 
     async def _broadcast_presence_changed(self, username: str, is_online: bool) -> None:
         message = {
-            "type": "presence_changed",
+            "type": ServerWebSocketMessageType.PRESENCE_CHANGED.value,
             "username": username,
             "is_online": is_online,
         }

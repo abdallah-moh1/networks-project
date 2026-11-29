@@ -1,4 +1,5 @@
 from app.managers.communication_manager import CommunicationManager
+from app.websocket_messages import ClientWebSocketMessageType
 
 
 class MessageHandlers:
@@ -10,7 +11,7 @@ class MessageHandlers:
             username,
             {
                 "type": "message_received",
-                "message_type": "sync_request",
+                "message_type": ClientWebSocketMessageType.SYNC_REQUEST.value,
                 "message": message,
             },
         )
@@ -21,7 +22,7 @@ class MessageHandlers:
             username,
             {
                 "type": "message_received",
-                "message_type": "send_message",
+                "message_type": ClientWebSocketMessageType.SEND_MESSAGE.value,
                 "message": message,
             },
         )
@@ -34,7 +35,7 @@ class MessageHandlers:
             username,
             {
                 "type": "message_received",
-                "message_type": "confirm_delivery",
+                "message_type": ClientWebSocketMessageType.CONFIRM_DELIVERY.value,
                 "message": message,
             },
         )
@@ -45,7 +46,7 @@ class MessageHandlers:
             username,
             {
                 "type": "message_received",
-                "message_type": "confirm_seen",
+                "message_type": ClientWebSocketMessageType.CONFIRM_SEEN.value,
                 "message": message,
             },
         )

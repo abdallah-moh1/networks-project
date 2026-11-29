@@ -2,6 +2,10 @@ from types import MappingProxyType
 
 from app.managers.connection_manager import connection_manager
 from app.utils import logger
+from app.websocket_messages import (
+    ClientWebSocketMessageType,
+    ServerWebSocketMessageType,
+)
 
 
 class CommunicationManager:
@@ -9,10 +13,10 @@ class CommunicationManager:
 
     _HANDLERS = MappingProxyType(
         {
-            "sync_request": "handle_sync_request",
-            "send_message": "handle_send_message",
-            "confirm_delivery": "handle_confirm_delivery",
-            "confirm_seen": "handle_confirm_seen",
+            ClientWebSocketMessageType.SYNC_REQUEST: "handle_sync_request",
+            ClientWebSocketMessageType.SEND_MESSAGE: "handle_send_message",
+            ClientWebSocketMessageType.CONFIRM_DELIVERY: "handle_confirm_delivery",
+            ClientWebSocketMessageType.CONFIRM_SEEN: "handle_confirm_seen",
         }
     )
 
@@ -33,8 +37,8 @@ class CommunicationManager:
             )
             return
 
-        message_type = message.get("type")
-        if not isinstance(message_type, str):
+        raw_message_type = message.get("type")
+        if not isinstance(raw_message_type, str):
             logger.warning(
                 f"WebSocket message without a valid type from user {username!r} "
                 f"at {client_ip}"
@@ -48,15 +52,25 @@ class CommunicationManager:
 
         logger.info(
             f"WebSocket message from user {username!r} at {client_ip}: "
-            f"type={message_type[:64]!r}"
+            f"type={raw_message_type[:64]!r}"
         )
+
+        try:
+            message_type = ClientWebSocketMessageType(raw_message_type)
+        except ValueError:
+            await CommunicationManager.send_error(
+                username,
+                "unknown_message_type",
+                f"Unknown message type '{raw_message_type}'.",
+            )
+            return
 
         handler_name = CommunicationManager._HANDLERS.get(message_type)
         if handler_name is None:
             await CommunicationManager.send_error(
                 username,
                 "unknown_message_type",
-                f"Unknown message type '{message_type}'.",
+                f"Unknown message type '{raw_message_type}'.",
             )
             return
 
@@ -93,7 +107,7 @@ class CommunicationManager:
         await CommunicationManager.send_json(
             username,
             {
-                "type": "error",
+                "type": ServerWebSocketMessageType.ERROR.value,
                 "error_code": error_code,
                 "error_detail": error_detail,
             },
