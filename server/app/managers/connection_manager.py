@@ -1,5 +1,5 @@
 from app.utils import logger
-from fastapi import WebSocket
+from fastapi import WebSocket, WebSocketDisconnect
 
 
 class ConnectionManager:
@@ -26,11 +26,13 @@ class ConnectionManager:
             await self.disconnect(
                 username,
                 old_websocket,
-                reason="Connection replaced",
+                reason="Session replaced",
                 client_ip=old_client_ip,
             )
         else:
             logger.info(f"WebSocket connected for user {username!r} from {client_ip}")
+
+        await self._broadcast_presence_changed(username, True)
 
     async def disconnect(
         self,
@@ -39,8 +41,9 @@ class ConnectionManager:
         reason: str = "Connection closed",
         client_ip: str = "unknown",
     ) -> None:
-        # Don't remove a newer connection if an older session disconnects later.
-        if self.active_connections.get(username) is websocket:
+        # Don't remove a newer connection or broadcast offline for a stale socket.
+        was_active = self.active_connections.get(username) is websocket
+        if was_active:
             del self.active_connections[username]
             client_ip = self._client_ips.pop(username, client_ip)
             logger.info(
@@ -57,11 +60,31 @@ class ConnectionManager:
             logger.info(
                 f"Closed WebSocket for user {username!r} from {client_ip}: {reason}"
             )
-        except (OSError, RuntimeError):
+        except (OSError, RuntimeError, WebSocketDisconnect):
             # The socket may already be closed or disconnected.
             logger.debug(
                 f"WebSocket for user {username!r} from {client_ip} was already closed"
             )
+
+        if was_active:
+            await self._broadcast_presence_changed(username, False)
+
+    async def _broadcast_presence_changed(self, username: str, is_online: bool) -> None:
+        message = {
+            "type": "presence_changed",
+            "username": username,
+            "is_online": is_online,
+        }
+        for recipient, websocket in list(self.active_connections.items()):
+            if recipient == username:
+                continue
+
+            try:
+                await websocket.send_json(message)
+            except (OSError, RuntimeError, WebSocketDisconnect):
+                logger.debug(
+                    f"Could not broadcast presence for {username!r} to {recipient!r}"
+                )
 
     def get_connection(self, username: str) -> WebSocket | None:
         return self.active_connections.get(username)

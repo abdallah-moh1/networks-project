@@ -59,5 +59,5 @@ if __name__ == "__main__":
         port=PORT,
         reload=reload,
         access_log=False,
-        log_level="critical",
+        log_level="error",
     )

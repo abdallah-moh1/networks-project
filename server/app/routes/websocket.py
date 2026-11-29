@@ -2,7 +2,7 @@ import json
 
 from app.managers import CommunicationManager, connection_manager
 from app.utils import logger
-from fastapi import APIRouter, WebSocket
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 router = APIRouter(prefix="/ws")
 
@@ -40,6 +40,8 @@ async def websocket_endpoint(websocket: WebSocket, username: str):
                 client_ip=client_ip,
                 message=message,
             )
+    except WebSocketDisconnect:
+        pass
     finally:
         await connection_manager.disconnect(
             username=username,
