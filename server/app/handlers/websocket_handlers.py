@@ -2,7 +2,7 @@ from app.managers.communication_manager import CommunicationManager
 from app.websocket_messages import ClientWebSocketMessageType
 
 
-class MessageHandlers:
+class WebsocketHandlers:
     """Handlers for incoming WebSocket message types."""
 
     @staticmethod

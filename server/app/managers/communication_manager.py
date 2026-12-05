@@ -74,9 +74,9 @@ class CommunicationManager:
             )
             return
 
-        from app.handlers import MessageHandlers
+        from app.handlers import WebsocketHandlers
 
-        handler = getattr(MessageHandlers, handler_name)
+        handler = getattr(WebsocketHandlers, handler_name)
         await handler(username, message)
 
     @staticmethod

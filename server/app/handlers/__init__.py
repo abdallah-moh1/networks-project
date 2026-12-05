@@ -1,3 +1,3 @@
-from app.handlers.message_handlers import MessageHandlers
+from app.handlers.websocket_handlers import WebsocketHandlers
 
-__all__ = ["MessageHandlers"]
+__all__ = ["WebsocketHandlers"]
