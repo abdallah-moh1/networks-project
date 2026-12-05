@@ -5,6 +5,8 @@ from app.utils import logger
 from app.websocket_messages import (
     ClientWebSocketMessageType,
     ServerWebSocketMessageType,
+    WebSocketMessageValidationError,
+    validate_client_message,
 )
 
 
@@ -13,10 +15,12 @@ class CommunicationManager:
 
     _HANDLERS = MappingProxyType(
         {
-            ClientWebSocketMessageType.SYNC_REQUEST: "handle_sync_request",
-            ClientWebSocketMessageType.SEND_MESSAGE: "handle_send_message",
-            ClientWebSocketMessageType.CONFIRM_DELIVERY: "handle_confirm_delivery",
-            ClientWebSocketMessageType.CONFIRM_SEEN: "handle_confirm_seen",
+            ClientWebSocketMessageType.SYNC_REQUEST.value: "handle_sync_request",
+            ClientWebSocketMessageType.SEND_MESSAGE.value: "handle_send_message",
+            ClientWebSocketMessageType.CONFIRM_DELIVERY.value: (
+                "handle_confirm_delivery"
+            ),
+            ClientWebSocketMessageType.CONFIRM_SEEN.value: "handle_confirm_seen",
         }
     )
 
@@ -26,58 +30,31 @@ class CommunicationManager:
         client_ip: str,
         message: object,
     ) -> None:
-        if not isinstance(message, dict):
+        try:
+            validated_message = validate_client_message(message)
+        except WebSocketMessageValidationError as exc:
             logger.warning(
                 f"Invalid WebSocket message from user {username!r} at {client_ip}"
             )
             await CommunicationManager.send_error(
                 username,
-                "invalid_message",
-                "Expected a JSON object.",
+                "malformed_frame",
+                str(exc),
             )
             return
 
-        raw_message_type = message.get("type")
-        if not isinstance(raw_message_type, str):
-            logger.warning(
-                f"WebSocket message without a valid type from user {username!r} "
-                f"at {client_ip}"
-            )
-            await CommunicationManager.send_error(
-                username,
-                "missing_message_type",
-                "Message must include a string 'type'.",
-            )
-            return
-
+        raw_message_type = validated_message.type
         logger.info(
             f"WebSocket message from user {username!r} at {client_ip}: "
             f"type={raw_message_type[:64]!r}"
         )
 
-        try:
-            message_type = ClientWebSocketMessageType(raw_message_type)
-        except ValueError:
-            await CommunicationManager.send_error(
-                username,
-                "unknown_message_type",
-                f"Unknown message type '{raw_message_type}'.",
-            )
-            return
-
-        handler_name = CommunicationManager._HANDLERS.get(message_type)
-        if handler_name is None:
-            await CommunicationManager.send_error(
-                username,
-                "unknown_message_type",
-                f"Unknown message type '{raw_message_type}'.",
-            )
-            return
+        handler_name = CommunicationManager._HANDLERS[raw_message_type]
 
         from app.handlers import WebsocketHandlers
 
         handler = getattr(WebsocketHandlers, handler_name)
-        await handler(username, message)
+        await handler(username, validated_message.model_dump())
 
     @staticmethod
     async def send_json(username: str, message: dict[str, object]) -> None:

@@ -1,7 +1,8 @@
 import json
 
 from app.managers import CommunicationManager, connection_manager
-from app.utils import logger
+from app.utils import get_online_usernames, logger
+from app.websocket_messages import ServerWebSocketMessageType
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 router = APIRouter(prefix="/ws")
@@ -13,6 +14,14 @@ async def websocket_endpoint(websocket: WebSocket, username: str):
     client_ip = websocket.client.host if websocket.client else "unknown"
     await connection_manager.connect(username, websocket, client_ip)
 
+    await CommunicationManager.send_json(
+        username,
+        {
+            "type": ServerWebSocketMessageType.AUTHENTICATED.value,
+            "online_usernames": sorted(get_online_usernames() - {username}),
+        },
+    )
+
     try:
         while True:
             try:
@@ -23,7 +32,7 @@ async def websocket_endpoint(websocket: WebSocket, username: str):
                     break
                 await CommunicationManager.send_error(
                     username,
-                    "invalid_json",
+                    "malformed_frame",
                     "WebSocket message must contain valid JSON.",
                 )
                 continue
