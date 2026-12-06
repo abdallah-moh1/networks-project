@@ -28,15 +28,6 @@ class WebsocketHandlers:
 
     @staticmethod
     async def handle_send_message(username: str, message: dict[str, object]) -> None:
-        sender_username = message.get("sender_username")
-        if sender_username is not None and sender_username != username:
-            await CommunicationManager.send_error(
-                username,
-                "malformed_frame",
-                "sender_username must match the authenticated user.",
-            )
-            return
-
         message_id = UUID(str(message["message_id"]))
         recipient_username = str(message["recipient_username"])
         encryption_nonce = str(message["encryption_nonce"])

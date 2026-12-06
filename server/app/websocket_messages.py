@@ -82,7 +82,6 @@ class _SyncRequest(_ProtocolMessage):
 class _SendMessage(_ProtocolMessage):
     type: Literal["send_message"]
     message_id: UuidString
-    sender_username: NonEmptyString | None = None
     recipient_username: NonEmptyString
     encryption_nonce: NonEmptyString
     ciphertext: NonEmptyString
