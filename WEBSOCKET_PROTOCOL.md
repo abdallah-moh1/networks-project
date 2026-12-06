@@ -33,6 +33,10 @@ message must contain exactly the fields shown below.
 }
 ```
 
+The sender is taken from the identity attached to the current WebSocket
+connection. Do not send `sender_username` in this frame; the server rejects
+unknown fields.
+
 ### Confirm delivery
 
 ```json
@@ -102,22 +106,74 @@ the other users who are online.
 {"type":"presence_changed","username":"bob","is_online":true}
 ```
 
+All protocol errors use this envelope:
+
 ```json
 {"type":"error","error_code":"malformed_frame","error_detail":"Message is invalid."}
 ```
 
-Error codes are `invalid_token`, `token_expired`, `malformed_frame`,
-`unknown_recipient`, and `session_replaced`.
+The server protocol currently declares these error codes:
+
+| Code | Meaning | Current behavior |
+| --- | --- | --- |
+| `invalid_token` | The WebSocket access token is invalid. | Declared, but not emitted: handshake token validation is not wired up. |
+| `token_expired` | The WebSocket access token has expired. | Declared, but not emitted: handshake token validation is not wired up. |
+| `malformed_frame` | The frame is not valid JSON or does not match the client protocol; also used when a `message_id` is reused for different message contents. | Emitted. |
+| `unknown_recipient` | `send_message.recipient_username` does not identify a registered user. | Emitted. |
+| `invalid_receipt` | A delivery or seen receipt refers to a missing message or one the current user is not authorized to acknowledge. | Emitted. A `confirm_seen` batch is rejected as a whole if any ID or sender is unauthorized. |
+| `session_replaced` | The current session was replaced by another connection for the same user. | Declared, but not emitted: the old socket is closed without an error frame. |
+
+There are no other error codes in the server's declared WebSocket error type.
+`error_detail` is a string and varies by error case:
+
+- Invalid JSON: `WebSocket message must contain valid JSON.`
+- Invalid message shape, unknown type/field, invalid UUID/timestamp, or unsupported
+  `send_message.sender_username`: `Message does not match the WebSocket protocol.`
+- Reused `message_id` with different message contents: `message_id has already
+  been used for a different message.`
+- Unknown recipient: `The recipient does not exist.`
+- Invalid delivery receipt: `The message cannot be marked delivered by this user.`
+- Invalid seen batch: `Every message must belong to this reader and the declared
+  sender.`
 
 ## Validation and current behavior
 
-Message types, required fields, UUIDs, timestamps, and value types are validated.
-Unknown fields and unknown message types are rejected. Invalid client messages
-receive an `error` with code `malformed_frame`.
+Client and server message models require exactly the documented fields, valid
+types, canonical UUIDs, and ISO timestamps. Unknown message types and extra
+fields are rejected. `confirm_seen.message_ids` must be a non-empty array of
+UUIDs. The `sender_username` in `confirm_seen` names the original sender of the
+messages being read; it is different from the sender identity on `send_message`,
+which is derived from the current socket.
 
-The server currently sends `authenticated`, presence updates, and malformed
-frame errors. Message handling is still incomplete: sync and confirmation
-handlers currently respond with a `message_received` shape that is not part of
-this protocol, and `send_message` is only logged. The other server message
-shapes above describe the protocol but are not yet fully produced by the
-handlers.
+### Implemented
+
+- The server sends `authenticated` and broadcasts `presence_changed`.
+- `send_message` checks recipient existence, stores using the client UUID and
+  `created_at`, and returns `message_stored`. An identical retry is acknowledged
+  without inserting or forwarding a duplicate; reusing the ID with different
+  contents returns `malformed_frame`.
+- A newly stored message is forwarded as `new_message` to the recipient through
+  the online-connection sender.
+- `confirm_delivery` stamps `delivered_at` once and sends `message_delivered` to
+  the original sender. Unauthorized or unknown message IDs return
+  `invalid_receipt`.
+- `confirm_seen` validates the full batch before updating. It stamps `read_at`
+  and `delivered_at` without overwriting existing timestamps, then notifies the
+  original sender for newly read messages. Invalid batches return
+  `invalid_receipt` without partial updates.
+- Invalid JSON and client protocol validation failures return
+  `malformed_frame`.
+
+### Missing or not yet implemented
+
+- **Authentication:** `/ws` still accepts `username` from the query string.
+  The TODO to connect Person 1's token verification is in place; until then,
+  `invalid_token` and `token_expired` are not emitted.
+- **Sync:** `sync_request` does not replay messages or return `sync_complete`.
+  The current handler instead emits a legacy `message_received` object, which
+  is not part of this protocol.
+- **Session replacement:** the connection manager closes the previous socket,
+  but does not send the declared `session_replaced` error first.
+- **Operational failures:** database exceptions and unexpected handler errors
+  are not converted to protocol error frames. Failed WebSocket sends are logged
+  by the communication manager.
