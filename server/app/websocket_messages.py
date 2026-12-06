@@ -65,6 +65,7 @@ ErrorCode = Literal[
     "token_expired",
     "malformed_frame",
     "unknown_recipient",
+    "invalid_receipt",
     "session_replaced",
 ]
 
@@ -81,6 +82,7 @@ class _SyncRequest(_ProtocolMessage):
 class _SendMessage(_ProtocolMessage):
     type: Literal["send_message"]
     message_id: UuidString
+    sender_username: NonEmptyString | None = None
     recipient_username: NonEmptyString
     encryption_nonce: NonEmptyString
     ciphertext: NonEmptyString
@@ -95,7 +97,7 @@ class _ConfirmDelivery(_ProtocolMessage):
 class _ConfirmSeen(_ProtocolMessage):
     type: Literal["confirm_seen"]
     sender_username: NonEmptyString
-    message_ids: list[UuidString]
+    message_ids: list[UuidString] = Field(min_length=1)
 
 
 class _Authenticated(_ProtocolMessage):
