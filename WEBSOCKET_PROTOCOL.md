@@ -121,7 +121,7 @@ The server protocol currently declares these error codes:
 | `malformed_frame` | The frame is not valid JSON or does not match the client protocol; also used when a `message_id` is reused for different message contents. | Emitted. |
 | `unknown_recipient` | `send_message.recipient_username` does not identify a registered user. | Emitted. |
 | `invalid_receipt` | A delivery or seen receipt refers to a missing message or one the current user is not authorized to acknowledge. | Emitted. A `confirm_seen` batch is rejected as a whole if any ID or sender is unauthorized. |
-| `session_replaced` | The current session was replaced by another connection for the same user. | Declared, but not emitted: the old socket is closed without an error frame. |
+| `session_replaced` | The current session was replaced by another connection for the same user. | Declared, but not emitted as a JSON error: the old socket is closed with the reason `Session replaced`. |
 
 There are no other error codes in the server's declared WebSocket error type.
 `error_detail` is a string and varies by error case:
@@ -148,6 +148,8 @@ which is derived from the current socket.
 ### Implemented
 
 - The server sends `authenticated` and broadcasts `presence_changed`.
+- When a user reconnects, the previous socket is closed with the reason
+  `Session replaced`; no JSON `session_replaced` error frame is sent.
 - `send_message` checks recipient existence, stores using the client UUID and
   `created_at`, and returns `message_stored`. An identical retry is acknowledged
   without inserting or forwarding a duplicate; reusing the ID with different
@@ -172,8 +174,6 @@ which is derived from the current socket.
 - **Sync:** `sync_request` does not replay messages or return `sync_complete`.
   The current handler instead emits a legacy `message_received` object, which
   is not part of this protocol.
-- **Session replacement:** the connection manager closes the previous socket,
-  but does not send the declared `session_replaced` error first.
 - **Operational failures:** database exceptions and unexpected handler errors
   are not converted to protocol error frames. Failed WebSocket sends are logged
   by the communication manager.
