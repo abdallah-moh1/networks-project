@@ -10,7 +10,8 @@ router = APIRouter(prefix="/ws")
 
 @router.websocket("")
 async def websocket_endpoint(websocket: WebSocket, username: str):
-    # TODO: validate the access token and resolve the username from it.
+    # TODO: Connect this to Person 1's implementation.
+    # Resolve username from the authenticated access token before accepting.
     client_ip = websocket.client.host if websocket.client else "unknown"
     await connection_manager.connect(username, websocket, client_ip)
 
