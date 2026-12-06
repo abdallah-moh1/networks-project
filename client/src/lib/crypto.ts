@@ -48,6 +48,7 @@ export function deriveSharedKey(
   const cached = sharedKeyCache.get(cacheKey);
   if (cached) return cached;
 
+  // TODO: Person 1 must verify this public key belongs to the authenticated identity.
   const secret = x25519.getSharedSecret(fromB64(myPrivateKeyB64), fromB64(partnerPublicKeyB64));
   const key = hkdf(sha256, secret, undefined, HKDF_INFO, 32); // turn raw secret into a clean 32-byte key
   sharedKeyCache.set(cacheKey, key);
