@@ -95,7 +95,6 @@ class _ConfirmDelivery(_ProtocolMessage):
 
 class _ConfirmSeen(_ProtocolMessage):
     type: Literal["confirm_seen"]
-    sender_username: NonEmptyString
     message_ids: list[UuidString] = Field(min_length=1)
 
 
@@ -129,7 +128,6 @@ class _MessageDelivered(_ProtocolMessage):
 
 class _SeenConfirmation(_ProtocolMessage):
     type: Literal["confirm_seen"]
-    reader_username: NonEmptyString
     message_ids: list[UuidString]
     read_at: IsoTimestamp
 

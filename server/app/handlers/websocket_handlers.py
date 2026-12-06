@@ -177,9 +177,8 @@ class WebsocketHandlers:
         message_ids = list(
             dict.fromkeys(UUID(str(value)) for value in message["message_ids"])
         )
-        sender_username = str(message["sender_username"])
-        newly_read_ids: list[UUID] = []
-        read_at: datetime | None = None
+        newly_read_by_sender: dict[str, list[UUID]] = {}
+        read_at_by_id: dict[UUID, datetime] = {}
 
         async with get_pool().acquire() as connection:
             async with connection.transaction():
@@ -196,52 +195,53 @@ class WebsocketHandlers:
                 rows_by_id = {row["message_id"]: row for row in rows}
                 invalid_receipt = len(rows_by_id) != len(message_ids) or any(
                     message_id not in rows_by_id
-                    or rows_by_id[message_id]["sender_username"] != sender_username
                     or rows_by_id[message_id]["recipient_username"] != username
                     for message_id in message_ids
                 )
 
                 if not invalid_receipt:
-                    newly_read_ids = [
+                    newly_read_ids = {
                         message_id
                         for message_id in message_ids
                         if rows_by_id[message_id]["read_at"] is None
-                    ]
+                    }
                     updated_rows = await connection.fetch(
                         """
                         UPDATE messages
                         SET read_at = COALESCE(read_at, NOW()),
                             delivered_at = COALESCE(delivered_at, NOW())
                         WHERE message_id = ANY($1::uuid[])
-                          AND sender_username = $2
-                          AND recipient_username = $3
-                        RETURNING message_id, read_at
+                          AND recipient_username = $2
+                        RETURNING message_id, sender_username, read_at
                         """,
                         message_ids,
-                        sender_username,
                         username,
                     )
-                    if newly_read_ids:
-                        updated_by_id = {
-                            row["message_id"]: row for row in updated_rows
-                        }
-                        read_at = updated_by_id[newly_read_ids[0]]["read_at"]
+                    for row in updated_rows:
+                        message_id = row["message_id"]
+                        if message_id in newly_read_ids:
+                            newly_read_by_sender.setdefault(
+                                row["sender_username"], []
+                            ).append(message_id)
+                            read_at_by_id[message_id] = row["read_at"]
 
         if invalid_receipt:
             await CommunicationManager.send_error(
                 username,
                 "invalid_receipt",
-                "Every message must belong to this reader and the declared sender.",
+                "Every message must exist and be addressed to this reader.",
             )
             return
 
-        if newly_read_ids and read_at is not None:
+        for sender_username, newly_read_ids_for_sender in newly_read_by_sender.items():
+            read_at = read_at_by_id[newly_read_ids_for_sender[0]]
             await CommunicationManager.send_json(
                 sender_username,
                 {
                     "type": "confirm_seen",
-                    "reader_username": username,
-                    "message_ids": [str(message_id) for message_id in newly_read_ids],
+                    "message_ids": [
+                        str(message_id) for message_id in newly_read_ids_for_sender
+                    ],
                     "read_at": read_at.isoformat(),
                 },
             )

@@ -53,10 +53,13 @@ unknown fields.
 ```json
 {
   "type":"confirm_seen",
-  "sender_username":"alice",
   "message_ids":["550e8400-e29b-41d4-a716-446655440000"]
 }
 ```
+
+The server identifies each message's sender from stored data. A batch may
+contain messages from multiple senders; the server groups the confirmation by
+sender when notifying them.
 
 ## Server to client
 
@@ -94,11 +97,13 @@ the other users who are online.
 ```json
 {
   "type":"confirm_seen",
-  "reader_username":"bob",
   "message_ids":["550e8400-e29b-41d4-a716-446655440000"],
   "read_at":"2026-12-05T08:31:00Z"
 }
 ```
+
+The sender identifies the reader from its own outbound-message mapping; the
+server omits that repeated identity and groups IDs by original sender.
 
 ### Presence and errors
 
@@ -120,7 +125,7 @@ The server protocol currently declares these error codes:
 | `token_expired` | The WebSocket access token has expired. | Declared, but not emitted: handshake token validation is not wired up. |
 | `malformed_frame` | The frame is not valid JSON or does not match the client protocol; also used when a `message_id` is reused for different message contents. | Emitted. |
 | `unknown_recipient` | `send_message.recipient_username` does not identify a registered user. | Emitted. |
-| `invalid_receipt` | A delivery or seen receipt refers to a missing message or one the current user is not authorized to acknowledge. | Emitted. A `confirm_seen` batch is rejected as a whole if any ID or sender is unauthorized. |
+| `invalid_receipt` | A delivery or seen receipt refers to a missing message or one the current user is not authorized to acknowledge. | Emitted. A `confirm_seen` batch is rejected as a whole if any ID is missing or not addressed to the current user. |
 | `session_replaced` | The current session was replaced by another connection for the same user. | Declared, but not emitted as a JSON error: the old socket is closed with the reason `Session replaced`. |
 
 There are no other error codes in the server's declared WebSocket error type.
@@ -133,17 +138,17 @@ There are no other error codes in the server's declared WebSocket error type.
   been used for a different message.`
 - Unknown recipient: `The recipient does not exist.`
 - Invalid delivery receipt: `The message cannot be marked delivered by this user.`
-- Invalid seen batch: `Every message must belong to this reader and the declared
-  sender.`
+- Invalid seen batch: `Every message must exist and be addressed to this reader.`
 
 ## Validation and current behavior
 
 Client and server message models require exactly the documented fields, valid
 types, canonical UUIDs, and ISO timestamps. Unknown message types and extra
 fields are rejected. `confirm_seen.message_ids` must be a non-empty array of
-UUIDs. The `sender_username` in `confirm_seen` names the original sender of the
-messages being read; it is different from the sender identity on `send_message`,
-which is derived from the current socket.
+UUIDs. The sender for each seen message is derived from stored data; clients
+only provide message IDs. Seen notifications contain only message IDs and
+`read_at`, since the originating client already knows the recipient for each
+outbound message ID.
 
 ### Implemented
 
@@ -161,8 +166,10 @@ which is derived from the current socket.
   `invalid_receipt`.
 - `confirm_seen` validates the full batch before updating. It stamps `read_at`
   and `delivered_at` without overwriting existing timestamps, then notifies the
-  original sender for newly read messages. Invalid batches return
-  `invalid_receipt` without partial updates.
+  original sender for newly read messages. If a batch includes messages from
+  multiple senders, each receives a separate grouped notification containing
+  only `message_ids` and `read_at`. Invalid batches return `invalid_receipt`
+  without partial updates.
 - Invalid JSON and client protocol validation failures return
   `malformed_frame`.
 
