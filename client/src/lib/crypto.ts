@@ -4,6 +4,7 @@
 import { x25519 } from '@noble/curves/ed25519';
 import { hkdf } from '@noble/hashes/hkdf';
 import { sha256 } from '@noble/hashes/sha2';
+import { chacha20poly1305 } from '@noble/ciphers/chacha';
 
 // ---------- helpers: the server stores keys, nonces and ciphertext as base64 TEXT ----------
 export function toB64(bytes: Uint8Array): string {
@@ -55,4 +56,33 @@ export function deriveSharedKey(
 
 export function clearSharedKeys(): void {
   sharedKeyCache.clear();
+}
+
+// ---------- telemetry hook (Person 4 plugs logMetric in later; no-op until then) ----------
+type MetricFn = (name: string, value: number, extra?: Record<string, number>) => void;
+let metric: MetricFn = () => {};
+export function setCryptoMetricHook(fn: MetricFn): void {
+  metric = fn;
+}
+
+// ---------- 3. Encrypt / decrypt (ChaCha20-Poly1305) ----------
+// Output field names match the send_message / new_message WebSocket frames.
+export function encryptMessage(
+  key: Uint8Array,
+  plaintext: string,
+): { encryption_nonce: string; ciphertext: string } {
+  const t0 = performance.now();
+  const pt = new TextEncoder().encode(plaintext); // UTF-8: Arabic, emoji, \n, quotes all survive
+  const nonce = randomBytes(12); // fresh random nonce per message, never reused
+  const ct = chacha20poly1305(key, nonce).encrypt(pt);
+  metric('encrypt_ms', performance.now() - t0, { plaintext_bytes: pt.length, ciphertext_bytes: ct.length });
+  return { encryption_nonce: toB64(nonce), ciphertext: toB64(ct) };
+}
+
+export function decryptMessage(key: Uint8Array, nonceB64: string, ciphertextB64: string): string {
+  const t0 = performance.now();
+  const ct = fromB64(ciphertextB64);
+  const pt = chacha20poly1305(key, fromB64(nonceB64)).decrypt(ct); // throws if tampered or wrong key
+  metric('decrypt_ms', performance.now() - t0, { ciphertext_bytes: ct.length });
+  return new TextDecoder().decode(pt);
 }
