@@ -3,7 +3,6 @@ from uuid import UUID
 
 from app.db import get_pool
 from app.managers.communication_manager import CommunicationManager
-from app.websocket_messages import ClientWebSocketMessageType
 
 
 class WebsocketHandlers:
@@ -17,14 +16,45 @@ class WebsocketHandlers:
 
     @staticmethod
     async def handle_sync_request(username: str, message: dict[str, object]) -> None:
-        await CommunicationManager.send_json(
-            username,
-            {
-                "type": "message_received",
-                "message_type": ClientWebSocketMessageType.SYNC_REQUEST.value,
-                "message": message,
-            },
+        last_received_at_value = message["last_received_at"]
+        last_received_at = (
+            WebsocketHandlers._parse_created_at(str(last_received_at_value))
+            if last_received_at_value is not None
+            else None
         )
+
+        async with get_pool().acquire() as connection:
+            rows = await connection.fetch(
+                """
+                SELECT message_id, sender_username, encryption_nonce, ciphertext,
+                       created_at
+                FROM messages
+                WHERE recipient_username = $1
+                  AND (
+                      $2::timestamptz IS NULL
+                      OR delivered_at IS NULL
+                      OR created_at > $2
+                  )
+                ORDER BY created_at, message_id
+                """,
+                username,
+                last_received_at,
+            )
+
+        for row in rows:
+            await CommunicationManager.send_json(
+                username,
+                {
+                    "type": "new_message",
+                    "message_id": str(row["message_id"]),
+                    "sender_username": row["sender_username"],
+                    "encryption_nonce": row["encryption_nonce"],
+                    "ciphertext": row["ciphertext"],
+                    "created_at": row["created_at"].isoformat(),
+                },
+            )
+
+        await CommunicationManager.send_json(username, {"type": "sync_complete"})
 
     @staticmethod
     async def handle_send_message(username: str, message: dict[str, object]) -> None:

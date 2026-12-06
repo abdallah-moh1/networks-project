@@ -57,9 +57,20 @@ def _validate_timestamp(value: str) -> str:
     return value
 
 
+def _validate_sync_cursor(value: str) -> str:
+    _validate_timestamp(value)
+    parsed = datetime.fromisoformat(
+        value.replace("Z", "+00:00").replace("z", "+00:00")
+    )
+    if parsed.utcoffset() is None:
+        raise ValueError("must include a timezone")
+    return value
+
+
 NonEmptyString = Annotated[str, StringConstraints(min_length=1)]
 UuidString = Annotated[str, AfterValidator(_validate_uuid)]
 IsoTimestamp = Annotated[str, AfterValidator(_validate_timestamp)]
+SyncCursor = Annotated[str, AfterValidator(_validate_sync_cursor)]
 ErrorCode = Literal[
     "invalid_token",
     "token_expired",
@@ -76,7 +87,7 @@ class _ProtocolMessage(BaseModel):
 
 class _SyncRequest(_ProtocolMessage):
     type: Literal["sync_request"]
-    last_received_at: IsoTimestamp | None
+    last_received_at: SyncCursor | None
 
 
 class _SendMessage(_ProtocolMessage):
