@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from app.core.config import HOST, PORT
 from app.core.frontend import mount_frontend
 from app.db import close_db, init_db
-from app.middlewares import LoggingMiddleware
+from app.middlewares import LoggingMiddleware, MetricsMiddleware
 from app.routes import api_router
 from app.utils import get_lan_ip, logger
 from fastapi import FastAPI
@@ -40,6 +40,7 @@ def create_app() -> FastAPI:
     )
     # Add middlewares
     app.add_middleware(LoggingMiddleware)
+    app.add_middleware(MetricsMiddleware)
 
     # Mount routes
     app.include_router(api_router)

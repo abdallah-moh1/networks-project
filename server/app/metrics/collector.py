@@ -50,6 +50,8 @@ class _BoundedSeries:
         self.total_count: int = 0
 
     def add(self, value: float) -> None:
+        if isinstance(value, bool):
+            raise ValueError("Metric value must be a finite non-negative number.")
         numeric = float(value)
         if not math.isfinite(numeric) or numeric < 0.0:
             raise ValueError("Metric value must be a finite non-negative number.")
@@ -177,10 +179,14 @@ class MetricsCollector:
         return live
 
     def record_ws_send(self, duration_ms: float, payload_bytes: int | None = None) -> None:
+        size = (
+            self._validate_payload_bytes(payload_bytes)
+            if payload_bytes is not None
+            else None
+        )
         with self._lock:
             self._server_series["ws_send_ms"].add(duration_ms)
-            if payload_bytes is not None:
-                size = self._validate_payload_bytes(payload_bytes)
+            if size is not None:
                 now = self._clock()
                 self._prune_events(self._ws_out_events, now)
                 self._ws_out_events.append((now, size))
@@ -217,6 +223,8 @@ class MetricsCollector:
         duration_ms: float,
         response_bytes: int,
     ) -> None:
+        if isinstance(status_code, bool) or not isinstance(status_code, int):
+            raise ValueError("status_code must be an integer.")
         size = self._validate_payload_bytes(response_bytes)
         route_key = f"{method.upper()} {path}"
         status_key = str(status_code)

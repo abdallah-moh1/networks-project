@@ -236,6 +236,26 @@ class MetricsCollectorTests(unittest.IsolatedAsyncioTestCase):
         sent_types = [call.args[1]["type"] for call in mock_send.await_args_list]
         self.assertEqual(sent_types, ["message_stored", "new_message"])
 
+    def test_bool_rejected_and_record_ws_send_atomic(self) -> None:
+        collector = MetricsCollector()
+
+        with self.assertRaises(ValueError):
+            collector.record_client_sample("http_rtt_ms", True)  # type: ignore[arg-type]
+        with self.assertRaises(ValueError):
+            collector.record_db_handle(False)  # type: ignore[arg-type]
+        with self.assertRaises(ValueError):
+            collector.record_ws_send(5.0, -1)
+        with self.assertRaises(ValueError):
+            collector.record_http_request("GET", "/api/health", True, 1.0, 10)  # type: ignore[arg-type]
+
+        with patch("app.metrics.collector.get_online_usernames", return_value=set()):
+            snap = collector.snapshot()
+
+        self.assertEqual(snap["client_latencies_ms"]["http_rtt_ms"]["count"], 0)
+        self.assertEqual(snap["server_latencies_ms"]["db_handle_ms"]["count"], 0)
+        self.assertEqual(snap["server_latencies_ms"]["ws_send_ms"]["count"], 0)
+        self.assertEqual(snap["http"]["requests_total"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()
