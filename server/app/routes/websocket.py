@@ -1,6 +1,7 @@
 import json
 
 from app.managers import CommunicationManager, connection_manager
+from app.metrics import estimate_json_bytes, record_ws_frame_in
 from app.utils import get_online_usernames, logger
 from app.websocket_messages import ServerWebSocketMessageType
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
@@ -44,6 +45,8 @@ async def websocket_endpoint(websocket: WebSocket, username: str):
                     f"{username!r} at {client_ip}"
                 )
                 break
+
+            record_ws_frame_in(estimate_json_bytes(message))
 
             await CommunicationManager.handle_message(
                 username=username,

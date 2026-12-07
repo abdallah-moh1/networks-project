@@ -1,6 +1,8 @@
+import time
 from types import MappingProxyType
 
 from app.managers.connection_manager import connection_manager
+from app.metrics import estimate_json_bytes, record_ws_send
 from app.utils import logger
 from app.websocket_messages import (
     ClientWebSocketMessageType,
@@ -67,12 +69,18 @@ class CommunicationManager:
             )
             return
 
+        start = time.perf_counter()
         try:
             await websocket.send_json(message)
         except (OSError, RuntimeError):
             logger.warning(
                 f"Failed to send WebSocket message type {message_type!r} "
                 f"to {username!r}"
+            )
+        else:
+            record_ws_send(
+                (time.perf_counter() - start) * 1000.0,
+                estimate_json_bytes(message),
             )
 
     @staticmethod
