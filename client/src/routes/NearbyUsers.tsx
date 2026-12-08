@@ -1,9 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { LogOut, RefreshCw, UserRound, Users } from "lucide-react";
+import { LogOut, UserRound, Users } from "lucide-react";
 import { apiFetch } from "../lib/api";
 import { getAccessToken, getUsername, logout } from "../lib/storage";
-import { wsEvents } from "../lib/wsEvents";
+import {
+  clearPresenceState,
+  getOnlineUsernamesSnapshot,
+  hasLivePresenceSnapshot,
+  wsEvents,
+} from "../lib/wsEvents";
 import "./styles/chats.css";
 import "./styles/nearby-users.css";
 
@@ -16,12 +21,12 @@ interface NearbyUser {
 
 function parseNearbyUsers(value: unknown): NearbyUser[] {
   if (!Array.isArray(value)) {
-    throw new Error("The nearby users response was not a list.");
+    throw new Error("The users response was not a list.");
   }
 
   return value.map((item: unknown) => {
     if (!item || typeof item !== "object") {
-      throw new Error("The nearby users response contained an invalid entry.");
+      throw new Error("The users response contained an invalid entry.");
     }
 
     const user = item as Record<string, unknown>;
@@ -32,7 +37,7 @@ function parseNearbyUsers(value: unknown): NearbyUser[] {
       typeof user.last_name !== "string" ||
       typeof user.is_online !== "boolean"
     ) {
-      throw new Error("The nearby users response contained an invalid entry.");
+      throw new Error("The users response contained an invalid entry.");
     }
 
     return {
@@ -55,7 +60,7 @@ function sortNearbyUsers(users: NearbyUser[]): NearbyUser[] {
 }
 
 function displayNameFromToken(token: string | null): string {
-  if (!token) return "Nearby Users";
+  if (!token) return "Discover";
 
   const payload = token.split(".")[1];
   if (!payload) return token;
@@ -64,9 +69,9 @@ function displayNameFromToken(token: string | null): string {
     const base64 = payload.replace(/-/g, "+").replace(/_/g, "/");
     const padded = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
     const decoded = JSON.parse(atob(padded));
-    return typeof decoded.sub === "string" ? decoded.sub : "Nearby Users";
+    return typeof decoded.sub === "string" ? decoded.sub : "Discover";
   } catch {
-    return "Nearby Users";
+    return "Discover";
   }
 }
 
@@ -104,10 +109,20 @@ export function NearbyUsers() {
             throw new Error("Your session has expired. Please sign in again.");
           }
           throw new Error(
-            `Could not load nearby users (HTTP ${response.status}).`,
+            `Could not load users (HTTP ${response.status}).`,
           );
         }
-        return sortNearbyUsers(parseNearbyUsers(await response.json()));
+        const parsed = parseNearbyUsers(await response.json());
+        if (!hasLivePresenceSnapshot()) {
+          return sortNearbyUsers(parsed);
+        }
+        const liveOnline = getOnlineUsernamesSnapshot();
+        return sortNearbyUsers(
+          parsed.map((user) => ({
+            ...user,
+            is_online: liveOnline.has(user.username),
+          })),
+        );
       })
       .then((list) => {
         if (controller.signal.aborted) return;
@@ -123,7 +138,7 @@ export function NearbyUsers() {
         setError(
           reason instanceof Error
             ? reason.message
-            : "Could not load nearby users.",
+            : "Could not load users.",
         );
       })
       .finally(() => {
@@ -194,15 +209,14 @@ export function NearbyUsers() {
   }
 
   function logOut() {
+    clearPresenceState();
     logout();
     navigate("/login", { replace: true });
   }
 
-  const onlineCount = users.filter((user) => user.is_online).length;
-
   return (
     <main className="chats-shell">
-      <aside className="chats-sidebar" aria-label="Nearby Users">
+      <aside className="chats-sidebar" aria-label="Discover">
         <header className="chats-header">
           <div className="chats-profile">
             <span
@@ -237,39 +251,18 @@ export function NearbyUsers() {
             type="button"
             aria-current="page"
           >
-            Nearby Users
+            Discover
           </button>
         </nav>
 
-        <div className="nearby-subheader">
-          <p className="nearby-caption">
-            People registered on this local Wi-Fi network.
-          </p>
-          <div className="nearby-subheader-actions">
-            <span className="nearby-online-pill" aria-live="polite">
-              <span className="nearby-pill-dot" aria-hidden="true" />
-              {onlineCount} online
-            </span>
-            <button
-              className="nearby-refresh-btn"
-              type="button"
-              onClick={retry}
-              aria-label="Refresh nearby users"
-              title="Refresh nearby users"
-            >
-              <RefreshCw size={15} strokeWidth={1.8} aria-hidden="true" />
-            </button>
-          </div>
-        </div>
-
         <section
           className="conversation-list"
-          aria-label="Local Wi-Fi user directory"
+          aria-label="Discover user directory"
         >
           {loading ? (
             <div className="chats-state" role="status">
               <span className="chats-spinner" aria-hidden="true" />
-              <p>Loading nearby users…</p>
+              <p>Loading users…</p>
             </div>
           ) : error ? (
             <div className="chats-state" role="alert">
@@ -337,12 +330,12 @@ export function NearbyUsers() {
         </section>
       </aside>
 
-      <section className="chat-welcome" aria-label="Nearby users overview">
+      <section className="chat-welcome" aria-label="Discover overview">
         <div className="chat-welcome-content">
           <Users size={76} strokeWidth={1.5} aria-hidden="true" />
-          <h2>Discover nearby users</h2>
+          <h2>Discover people</h2>
           <p>
-            Tap Chat next to any teammate to start an encrypted conversation.
+            Tap Chat next to any user to start an encrypted conversation.
           </p>
         </div>
       </section>

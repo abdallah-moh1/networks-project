@@ -271,14 +271,12 @@ export function Chats() {
             Chats
           </button>
 
-          {/* TODO: Person 4: connect the nearby users route. */}
-
           <button
             className="chats-tab"
             type="button"
             onClick={() => navigate("/users")}
           >
-            Nearby Users
+            Discover
           </button>
         </nav>
 

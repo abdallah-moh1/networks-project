@@ -1,70 +1,3 @@
-.nearby-subheader {
-  display: flex;
-  flex: 0 0 auto;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 24px 8px;
-}
-
-.nearby-caption {
-  min-width: 0;
-  color: var(--text-muted);
-  font-size: 13px;
-  line-height: 1.35;
-}
-
-.nearby-subheader-actions {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 8px;
-}
-
-.nearby-online-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  color: var(--online);
-  font-size: 12px;
-  font-weight: 500;
-  white-space: nowrap;
-  background: rgba(72, 213, 151, 0.12);
-  border: 1px solid rgba(72, 213, 151, 0.28);
-  border-radius: 999px;
-}
-
-.nearby-pill-dot {
-  width: 7px;
-  height: 7px;
-  background: var(--online);
-  border-radius: 50%;
-}
-
-.nearby-refresh-btn {
-  display: grid;
-  width: 30px;
-  height: 30px;
-  place-items: center;
-  color: var(--text-muted);
-  background: transparent;
-  border: 1px solid #303030;
-  border-radius: 8px;
-  cursor: pointer;
-  transition:
-    color 150ms ease,
-    background-color 150ms ease;
-}
-
-.nearby-refresh-btn:hover,
-.nearby-refresh-btn:focus-visible {
-  color: var(--text);
-  background: var(--surface);
-}
-
-.nearby-refresh-btn:focus-visible,
 .nearby-chat-button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -173,11 +106,6 @@
 }
 
 @media (max-width: 380px) {
-  .nearby-subheader {
-    padding-right: 20px;
-    padding-left: 20px;
-  }
-
   .nearby-user-row {
     gap: 12px;
     padding-right: 20px;
@@ -186,7 +114,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .nearby-refresh-btn,
   .nearby-user-row,
   .nearby-chat-button {
     transition: none;

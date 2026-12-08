@@ -18,6 +18,8 @@ const WS_EVENT_NAMES: { [K in keyof WsEventMap]: string } = {
 };
 
 const fallbackTarget = new EventTarget();
+let onlineUsernames = new Set<string>();
+let hasPresenceSnapshot = false;
 
 function getEventTarget(): EventTarget {
   return typeof window !== "undefined" ? window : fallbackTarget;
@@ -55,10 +57,31 @@ const VALIDATORS: {
   authenticated: isAuthenticatedEvent,
 };
 
+function updatePresenceCache<K extends keyof WsEventMap>(
+  type: K,
+  payload: WsEventMap[K],
+): void {
+  if (type === "authenticated") {
+    const authPayload = payload as AuthenticatedEvent;
+    onlineUsernames = new Set(authPayload.online_usernames);
+    hasPresenceSnapshot = true;
+    return;
+  }
+
+  const presencePayload = payload as PresenceChangedEvent;
+  hasPresenceSnapshot = true;
+  if (presencePayload.is_online) {
+    onlineUsernames.add(presencePayload.username);
+  } else {
+    onlineUsernames.delete(presencePayload.username);
+  }
+}
+
 export const wsEvents = {
   emit<K extends keyof WsEventMap>(type: K, payload: WsEventMap[K]): void {
     const validate = VALIDATORS[type];
     if (!validate(payload)) return;
+    updatePresenceCache(type, payload);
     getEventTarget().dispatchEvent(
       new CustomEvent(WS_EVENT_NAMES[type], { detail: payload }),
     );
@@ -82,6 +105,23 @@ export const wsEvents = {
   },
 };
 
+export function getOnlineUsernamesSnapshot(): ReadonlySet<string> {
+  return new Set(onlineUsernames);
+}
+
+export function hasLivePresenceSnapshot(): boolean {
+  return hasPresenceSnapshot;
+}
+
+export function isUsernameOnline(username: string): boolean {
+  return onlineUsernames.has(username);
+}
+
+export function clearPresenceState(): void {
+  onlineUsernames = new Set<string>();
+  hasPresenceSnapshot = false;
+}
+
 export function publishPresenceChanged(event: PresenceChangedEvent): void {
   wsEvents.emit("presence_changed", event);
 }
@@ -100,4 +140,22 @@ export function subscribeToAuthenticated(
   listener: (event: AuthenticatedEvent) => void,
 ): () => void {
   return wsEvents.on("authenticated", listener);
+}
+
+/** Forward incoming WebSocket `authenticated` / `presence_changed` frames to the live presence store. */
+export function handlePresenceMessage(frame: unknown): boolean {
+  if (!frame || typeof frame !== "object") return false;
+  const candidate = frame as Record<string, unknown>;
+  if (candidate.type === "authenticated" && isAuthenticatedEvent(candidate)) {
+    publishAuthenticated(candidate);
+    return true;
+  }
+  if (
+    candidate.type === "presence_changed" &&
+    isPresenceChangedEvent(candidate)
+  ) {
+    publishPresenceChanged(candidate);
+    return true;
+  }
+  return false;
 }
