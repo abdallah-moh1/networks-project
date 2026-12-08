@@ -2,6 +2,8 @@
 // One shared connection per phone: 2s auto-reconnect, 10s/20s heartbeat,
 // an outbox that survives reloads, and offline sync on every reconnect.
 
+import { refreshAccessToken } from "./api";
+import { publishIncomingChatMessage } from "./chatEvents";
 import {
   getAccessToken,
   getPendingMessages,
@@ -193,19 +195,62 @@ function flushPending(): void {
   getPending().forEach(sendFrame); // same message_id -> server ignores duplicates
 }
 
+// ---------- 4. receipts + offline sync ----------
+const lastReceivedKey = () => `last_received_at:${getUsername()}`;
+
+function noteReceived(createdAt: string): void {
+  const prev = localStorage.getItem(lastReceivedKey());
+  if (!prev || Date.parse(createdAt) > Date.parse(prev)) {
+    localStorage.setItem(lastReceivedKey(), createdAt);
+  }
+}
+
+export function confirmSeen(messageIds: string[]): void {
+  if (messageIds.length > 0) rawSend({ type: "confirm_seen", message_ids: messageIds });
+}
+
 function handleFrame(frame: ServerFrame): void {
   switch (frame.type) {
     case "authenticated":
       authenticated = true;
       emit({ type: "connection_changed", connected: true });
-      flushPending(); // send anything that was stuck while offline
+      // Reconnect sync: ask for everything newer than the last message we got.
+      rawSend({
+        type: "sync_request",
+        last_received_at: localStorage.getItem(lastReceivedKey()),
+      });
       break;
+
+    case "sync_complete":
+      flushPending(); // replayed messages handled first, now send what we owe
+      break;
+
+    case "new_message": {
+      const id = String(frame.message_id);
+      const createdAt = String(frame.created_at);
+      noteReceived(createdAt);
+      rawSend({ type: "confirm_delivery", message_id: id }); // it reached this phone
+      publishIncomingChatMessage({
+        message_id: id,
+        sender_username: String(frame.sender_username),
+        created_at: createdAt,
+      });
+      break;
+    }
 
     case "message_stored": {
       const id = String(frame.message_id);
       setPending(getPending().filter((m) => m.message_id !== id));
       const t = sentAt.get(id);
       if (t !== undefined) metric("server_ack_ms", performance.now() - t);
+      break;
+    }
+
+    case "message_delivered": {
+      const id = String(frame.message_id);
+      const t = sentAt.get(id);
+      if (t !== undefined) metric("delivery_ack_ms", performance.now() - t);
+      sentAt.delete(id);
       break;
     }
 
@@ -217,6 +262,11 @@ function handleFrame(frame: ServerFrame): void {
     case "error":
       if (frame.error_code === "session_replaced") {
         stopped = true; // another tab/phone took over: don't fight it
+      } else if (frame.error_code === "token_expired") {
+        const ws = socket;
+        refreshAccessToken() // shared lock: only one refresh even if HTTP also got 401
+          .then(() => ws?.close()) // reconnect with the fresh token
+          .catch(() => disconnect());
       }
       break;
   }
