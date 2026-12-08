@@ -3,3 +3,5 @@ pydantic>=2
 uvicorn[standard]
 python-dotenv
 asyncpg
+PyJWT
+argon2-cffi

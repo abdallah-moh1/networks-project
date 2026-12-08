@@ -1,3 +1,6 @@
+
+import { logout } from "../lib/storage";
+import { apiFetch } from "../lib/api";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { LogOut, MessagesSquare, UserRound } from "lucide-react";
@@ -14,6 +17,7 @@ const todayFormatter = new Intl.DateTimeFormat(undefined, {
   hour: "numeric",
   minute: "2-digit",
 });
+
 const dateFormatter = new Intl.DateTimeFormat(undefined, {
   month: "short",
   day: "numeric",
@@ -31,6 +35,7 @@ function parseConversations(value: unknown): Conversation[] {
 
     const conversation = item as Record<string, unknown>;
     const lastMessageAt = conversation.last_message_at;
+
     if (
       typeof conversation.username !== "string" ||
       conversation.username.length === 0 ||
@@ -62,7 +67,10 @@ function displayNameFromToken(token: string | null): string {
     const decoded = JSON.parse(
       atob(payload.replace(/-/g, "+").replace(/_/g, "/")),
     );
-    return typeof decoded.sub === "string" ? decoded.sub : "Chats";
+
+    return typeof decoded.sub === "string"
+      ? decoded.sub
+      : "Chats";
   } catch {
     return "Chats";
   }
@@ -74,12 +82,15 @@ function formatConversationTime(value: string | null): string {
   const date = new Date(value);
   const now = new Date();
   const isToday = date.toDateString() === now.toDateString();
+
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
 
   if (isToday) return todayFormatter.format(date);
 
-  if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
+  if (date.toDateString() === yesterday.toDateString()) {
+    return "Yesterday";
+  }
 
   return dateFormatter.format(date);
 }
@@ -90,45 +101,69 @@ function Avatar({ large = false }: { large?: boolean }) {
       className={`chat-avatar${large ? " chat-avatar-large" : ""}`}
       aria-hidden="true"
     >
-      <UserRound size={large ? 20 : 22} strokeWidth={1.75} />
+      <UserRound
+        size={large ? 20 : 22}
+        strokeWidth={1.75}
+      />
     </span>
   );
 }
 
 export function Chats() {
   const navigate = useNavigate();
-  const accessToken = window.localStorage.getItem("access_token");
+
+  const accessToken =
+    window.localStorage.getItem("access_token");
+
   const [chats, setChats] = useState<Conversation[]>([]);
   const [loading, setLoading] = useState(Boolean(accessToken));
   const [error, setError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+
   const seenMessageIds = useRef(new Set<string>());
+
   const displayName =
     window.localStorage.getItem("username") ??
     displayNameFromToken(accessToken);
 
   useEffect(() => {
-    if (!accessToken) return;
+    if (!localStorage.getItem("access_token")) return;
 
     const controller = new AbortController();
 
-    fetch("/api/chats", {
-      headers: { Authorization: `Bearer ${accessToken}` },
+    apiFetch("/api/chats", {
       signal: controller.signal,
     })
       .then(async (response) => {
         if (!response.ok) {
           if (response.status === 401) {
-            throw new Error("Your session has expired. Please sign in again.");
+            throw new Error(
+              "Your session has expired. Please sign in again.",
+            );
           }
-          throw new Error(`Could not load chats (HTTP ${response.status}).`);
+
+          throw new Error(
+            `Could not load chats (HTTP ${response.status}).`,
+          );
         }
+
         return parseConversations(await response.json());
       })
-      .then((conversations) => setChats(conversations))
+      .then((conversations) => {
+        if (!controller.signal.aborted) {
+          setChats(conversations);
+        }
+      })
       .catch((reason: unknown) => {
-        if (reason instanceof DOMException && reason.name === "AbortError")
+        if (controller.signal.aborted) return;
+
+        if (
+          reason instanceof DOMException &&
+          reason.name === "AbortError"
+        ) {
           return;
+        }
+
         setError(
           reason instanceof Error
             ? reason.message
@@ -136,27 +171,39 @@ export function Chats() {
         );
       })
       .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       });
 
     return () => controller.abort();
-  }, [accessToken, refreshKey]);
+  }, [displayName, refreshKey]);
 
   useEffect(() => {
-    // TODO: Person 3: forward live new_message frames, not sync replays.
+    // TODO: Person 3: forward live new_message frames,
+    // not sync replays.
+
     return subscribeToIncomingChatMessages((message) => {
-      if (seenMessageIds.current.has(message.message_id)) return;
+      if (seenMessageIds.current.has(message.message_id)) {
+        return;
+      }
 
       seenMessageIds.current.add(message.message_id);
+
       if (seenMessageIds.current.size > 500) {
-        const oldestId = seenMessageIds.current.values().next().value;
-        if (oldestId) seenMessageIds.current.delete(oldestId);
+        const oldestId =
+          seenMessageIds.current.values().next().value;
+
+        if (oldestId) {
+          seenMessageIds.current.delete(oldestId);
+        }
       }
 
       setChats((current) => {
         const existing = current.find(
           (chat) => chat.username === message.sender_username,
         );
+
         const updated: Conversation = existing
           ? {
               ...existing,
@@ -172,7 +219,8 @@ export function Chats() {
         return [
           updated,
           ...current.filter(
-            (chat) => chat.username !== message.sender_username,
+            (chat) =>
+              chat.username !== message.sender_username,
           ),
         ];
       });
@@ -186,11 +234,8 @@ export function Chats() {
   }
 
   function logOut() {
-    // TODO: Person 1: connect logout to the auth session.
-    window.localStorage.removeItem("access_token");
-    window.localStorage.removeItem("refresh_token");
-    window.localStorage.removeItem("username");
-    navigate("/login");
+    logout();
+    navigate("/login", { replace: true });
   }
 
   return (
@@ -201,6 +246,7 @@ export function Chats() {
             <Avatar large />
             <h1>{displayName}</h1>
           </div>
+
           <button
             className="chats-icon-button"
             type="button"
@@ -208,7 +254,11 @@ export function Chats() {
             aria-label="Log out"
             title="Log out"
           >
-            <LogOut size={20} strokeWidth={1.6} aria-hidden="true" />
+            <LogOut
+              size={20}
+              strokeWidth={1.6}
+              aria-hidden="true"
+            />
           </button>
         </header>
 
@@ -220,7 +270,9 @@ export function Chats() {
           >
             Chats
           </button>
+
           {/* TODO: Person 4: connect the nearby users route. */}
+
           <button
             className="chats-tab"
             type="button"
@@ -230,15 +282,22 @@ export function Chats() {
           </button>
         </nav>
 
-        <section className="conversation-list" aria-label="Your conversations">
+        <section
+          className="conversation-list"
+          aria-label="Your conversations"
+        >
           {loading ? (
             <div className="chats-state" role="status">
-              <span className="chats-spinner" aria-hidden="true" />
+              <span
+                className="chats-spinner"
+                aria-hidden="true"
+              />
               <p>Loading chats…</p>
             </div>
           ) : error ? (
             <div className="chats-state" role="alert">
               <p>{error}</p>
+
               <button
                 className="chats-action-link"
                 type="button"
@@ -250,6 +309,7 @@ export function Chats() {
           ) : chats.length === 0 ? (
             <div className="chats-state">
               <p>No conversations yet.</p>
+
               <p className="chats-state-hint">
                 Start a chat with someone nearby.
               </p>
@@ -261,26 +321,37 @@ export function Chats() {
                 key={chat.username}
                 type="button"
                 onClick={() =>
-                  navigate(`/chats/${encodeURIComponent(chat.username)}`)
+                  navigate(
+                    `/chats/${encodeURIComponent(chat.username)}`,
+                  )
                 }
                 aria-label={`${chat.username}${chat.unread_count ? `, ${chat.unread_count} unread messages` : ""}`}
               >
                 <Avatar />
+
                 <span className="conversation-copy">
-                  <span className="conversation-name">{chat.username}</span>
+                  <span className="conversation-name">
+                    {chat.username}
+                  </span>
                 </span>
+
                 <span className="conversation-meta">
                   <time className="conversation-time">
                     {chat.last_message_at
-                      ? formatConversationTime(chat.last_message_at)
+                      ? formatConversationTime(
+                          chat.last_message_at,
+                        )
                       : ""}
                   </time>
+
                   {chat.unread_count > 0 && (
                     <span
                       className="unread-badge"
                       aria-label={`${chat.unread_count} unread`}
                     >
-                      {chat.unread_count > 99 ? "99+" : chat.unread_count}
+                      {chat.unread_count > 99
+                        ? "99+"
+                        : chat.unread_count}
                     </span>
                   )}
                 </span>
@@ -290,10 +361,19 @@ export function Chats() {
         </section>
       </aside>
 
-      <section className="chat-welcome" aria-label="Conversation preview">
+      <section
+        className="chat-welcome"
+        aria-label="Conversation preview"
+      >
         <div className="chat-welcome-content">
-          <MessagesSquare size={76} strokeWidth={1.5} aria-hidden="true" />
+          <MessagesSquare
+            size={76}
+            strokeWidth={1.5}
+            aria-hidden="true"
+          />
+
           <h2>Select a conversation</h2>
+
           <p>Choose a chat to start messaging.</p>
         </div>
       </section>
