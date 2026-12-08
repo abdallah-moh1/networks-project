@@ -50,7 +50,7 @@ class _BoundedSeries:
         self.total_count: int = 0
 
     def add(self, value: float) -> None:
-        if isinstance(value, bool):
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise ValueError("Metric value must be a finite non-negative number.")
         numeric = float(value)
         if not math.isfinite(numeric) or numeric < 0.0:

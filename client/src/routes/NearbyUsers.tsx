@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { LogOut, RefreshCw, UserRound, Users } from "lucide-react";
+import { clearSharedKeys } from "../lib/crypto";
 import { measureAsync } from "../lib/metrics";
 import { wsEvents } from "../lib/wsEvents";
 import "./styles/chats.css";
@@ -46,7 +47,10 @@ function parseNearbyUsers(value: unknown): NearbyUser[] {
 function sortNearbyUsers(users: NearbyUser[]): NearbyUser[] {
   return [...users].sort((a, b) => {
     if (a.is_online !== b.is_online) return a.is_online ? -1 : 1;
-    return a.username.toLowerCase().localeCompare(b.username.toLowerCase());
+    return (
+      a.username.toLowerCase().localeCompare(b.username.toLowerCase()) ||
+      a.username.localeCompare(b.username)
+    );
   });
 }
 
@@ -83,13 +87,15 @@ export function NearbyUsers() {
   const [error, setError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const knownUsernamesRef = useRef<Set<string>>(new Set());
+  const isFetchingRef = useRef(false);
 
   useEffect(() => {
     if (!accessToken) return;
 
     const controller = new AbortController();
+    isFetchingRef.current = true;
 
-    // TODO: Person 1: swap fetch for apiFetch once merged.
+    // TODO: Person 1: replace with apiFetch (and drop measureAsync since apiFetch already logs http_rtt_ms).
     measureAsync("http_rtt_ms", () =>
       fetch("/api/users", {
         headers: { Authorization: `Bearer ${accessToken}` },
@@ -123,10 +129,14 @@ export function NearbyUsers() {
         );
       })
       .finally(() => {
+        isFetchingRef.current = false;
         if (!controller.signal.aborted) setLoading(false);
       });
 
-    return () => controller.abort();
+    return () => {
+      isFetchingRef.current = false;
+      controller.abort();
+    };
   }, [accessToken, refreshKey]);
 
   useEffect(() => {
@@ -137,7 +147,7 @@ export function NearbyUsers() {
 
         if (!knownUsernamesRef.current.has(username)) {
           // If a newly registered teammate came online, re-fetch directory metadata.
-          if (is_online) {
+          if (is_online && !isFetchingRef.current) {
             setRefreshKey((key) => key + 1);
           }
           return;
@@ -155,6 +165,14 @@ export function NearbyUsers() {
 
     const unsubAuth = wsEvents.on("authenticated", ({ online_usernames }) => {
       const onlineSet = new Set(online_usernames);
+      const hasUnknownOnline = online_usernames.some(
+        (username) =>
+          username !== currentUsername &&
+          !knownUsernamesRef.current.has(username),
+      );
+      if (hasUnknownOnline && !isFetchingRef.current) {
+        setRefreshKey((key) => key + 1);
+      }
       setUsers((current) =>
         sortNearbyUsers(
           current.map((user) => ({
@@ -178,10 +196,12 @@ export function NearbyUsers() {
   }
 
   function logOut() {
+    // TODO: Person 1: call logout() from ../lib/storage once merged.
     // Preserve private_key in localStorage so encrypted chat history stays readable.
     window.localStorage.removeItem("access_token");
     window.localStorage.removeItem("refresh_token");
     window.localStorage.removeItem("username");
+    clearSharedKeys();
     navigate("/login");
   }
 

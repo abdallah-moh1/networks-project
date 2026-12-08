@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import contextlib
 import csv
@@ -20,6 +21,8 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 
 from benchmarks.generate_charts import generate_all_charts, load_report
 from benchmarks.load_test import (
+    _SharedTierStats,
+    _run_client_reader,
     build_encrypted_wire_fields,
     export_results,
     generate_seed_sql,
@@ -405,6 +408,48 @@ class BenchmarkSuiteTests(unittest.IsolatedAsyncioTestCase):
             bad_json.write_text(json.dumps({"label": "x", "tiers": [{"clients": 2}]}), encoding="utf-8")
             with self.assertRaises(ValueError):
                 load_report(bad_json)
+
+    async def test_reader_deduplicates_and_ignores_unrelated_new_message_acks(self) -> None:
+        class FakeWebSocket:
+            def __init__(self, frames: list[str]) -> None:
+                self._frames = list(frames)
+                self.sent: list[dict[str, str]] = []
+
+            async def recv(self) -> str:
+                if self._frames:
+                    return self._frames.pop(0)
+                await asyncio.Future()
+                return ""
+
+            async def send(self, payload: str) -> None:
+                self.sent.append(json.loads(payload))
+
+        known_id = "11111111-1111-1111-1111-111111111111"
+        unrelated_id = "22222222-2222-2222-2222-222222222222"
+        stats = _SharedTierStats(send_times={known_id: 1.0})
+        all_done = asyncio.Event()
+        all_exited = asyncio.Event()
+        reader_state = {"remaining": 1, "all_exited": all_exited}
+        ws = FakeWebSocket(
+            [
+                json.dumps({"type": "new_message", "message_id": unrelated_id}),
+                json.dumps({"type": "new_message", "message_id": known_id}),
+                json.dumps({"type": "new_message", "message_id": known_id}),
+                json.dumps({"type": "message_stored", "message_id": known_id}),
+                json.dumps({"type": "message_delivered", "message_id": known_id}),
+            ]
+        )
+
+        await _run_client_reader(ws, "bob", 1, stats, all_done, reader_state)
+
+        self.assertTrue(all_done.is_set())
+        self.assertTrue(all_exited.is_set())
+        self.assertEqual(stats.received_count, 1)
+        self.assertEqual(stats.duplicate_count, 1)
+        self.assertEqual(
+            ws.sent,
+            [{"type": "confirm_delivery", "message_id": known_id}],
+        )
 
     async def test_end_to_end_loopback_benchmark_and_chart_generation(self) -> None:
         with _running_loopback_server() as port:

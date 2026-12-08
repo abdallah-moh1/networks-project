@@ -177,6 +177,7 @@ export function Metrics() {
   const [lastUpdatedLabel, setLastUpdatedLabel] = useState<string>("--:--:--");
   const pollGenRef = useRef(0);
   const pollAbortRef = useRef<AbortController | null>(null);
+  const resettingRef = useRef(false);
 
   useEffect(() => {
     if (paused) return;
@@ -185,7 +186,7 @@ export function Metrics() {
     let inFlight = false;
 
     const poll = () => {
-      if (inFlight || disposed) return;
+      if (inFlight || disposed || resettingRef.current) return;
       inFlight = true;
 
       const controller = new AbortController();
@@ -245,7 +246,8 @@ export function Metrics() {
   }, [paused, refreshKey]);
 
   async function handleReset() {
-    if (resetting) return;
+    if (resettingRef.current) return;
+    resettingRef.current = true;
     setResetting(true);
     pollGenRef.current += 1;
     pollAbortRef.current?.abort();
@@ -255,6 +257,7 @@ export function Metrics() {
         throw new Error(`Reset failed (HTTP ${response.status}).`);
       }
       const body = (await response.json()) as { snapshot?: unknown };
+      pollGenRef.current += 1;
       if (isMetricsSnapshot(body.snapshot)) {
         setSnapshot(body.snapshot);
         setLastUpdatedLabel(new Date().toLocaleTimeString());
@@ -267,6 +270,7 @@ export function Metrics() {
         reason instanceof Error ? reason.message : "Could not reset metrics.",
       );
     } finally {
+      resettingRef.current = false;
       setResetting(false);
     }
   }
@@ -388,7 +392,23 @@ export function Metrics() {
         </div>
       )}
 
-      {loading && !snapshot ? (
+      {paused && !snapshot ? (
+        <section className="metrics-empty-state" role="status">
+          <p>Polling paused. Click Resume to fetch live server telemetry.</p>
+          <button
+            className="metrics-btn metrics-btn-primary"
+            type="button"
+            onClick={() => {
+              setPaused(false);
+              setLoading(true);
+              setError(null);
+              setRefreshKey((key) => key + 1);
+            }}
+          >
+            Resume
+          </button>
+        </section>
+      ) : loading && !snapshot ? (
         <section className="metrics-empty-state" role="status">
           <span className="metrics-spinner" aria-hidden="true" />
           <p>Connecting to live server telemetry…</p>
@@ -529,12 +549,10 @@ export function Metrics() {
                   </small>
                 </div>
                 <div className="metrics-payload-item">
-                  <span className="metrics-payload-label">
-                    Avg Crypto Overhead
-                  </span>
+                  <span className="metrics-payload-label">Avg Size Delta</span>
                   <strong>{formatBytes(encryptionOverheadBytes)}</strong>
                   <small>
-                    WS total{" "}
+                    Tag +16B · WS total{" "}
                     {formatBytes(
                       snapshot.throughput.ws_bytes_in_total +
                         snapshot.throughput.ws_bytes_out_total,

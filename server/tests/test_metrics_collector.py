@@ -244,6 +244,8 @@ class MetricsCollectorTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             collector.record_db_handle(False)  # type: ignore[arg-type]
         with self.assertRaises(ValueError):
+            collector.record_db_handle("5.0")  # type: ignore[arg-type]
+        with self.assertRaises(ValueError):
             collector.record_ws_send(5.0, -1)
         with self.assertRaises(ValueError):
             collector.record_http_request("GET", "/api/health", True, 1.0, 10)  # type: ignore[arg-type]

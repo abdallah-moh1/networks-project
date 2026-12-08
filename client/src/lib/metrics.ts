@@ -18,6 +18,7 @@ export interface ClientMetricSample {
 
 export const METRICS_FLUSH_INTERVAL_MS = 5_000;
 export const MAX_METRIC_BUFFER_SIZE = 500;
+export const MAX_CLIENT_BATCH_SIZE = 500;
 export const METRICS_CLIENT_ENDPOINT = "/api/metrics/client";
 
 const CLIENT_METRIC_NAME_SET = new Set<string>(CLIENT_METRIC_NAMES);
@@ -86,6 +87,7 @@ export function createMetricsReporter(
   }
 
   let buffer: ClientMetricSample[] = [];
+  let clearGen = 0;
   let isFlushing = false;
   let timerId: ReturnType<typeof globalThis.setInterval> | null = null;
   let stopListeners: (() => void) | null = null;
@@ -119,7 +121,9 @@ export function createMetricsReporter(
     const fetchFn = resolveFetch();
     if (!fetchFn) return false;
 
-    const batch = buffer.splice(0, maxBufferSize);
+    const flushGen = clearGen;
+    const batchSize = Math.min(maxBufferSize, MAX_CLIENT_BATCH_SIZE);
+    const batch = buffer.splice(0, batchSize);
     isFlushing = true;
     try {
       const response = await fetchFn(endpoint, {
@@ -130,16 +134,18 @@ export function createMetricsReporter(
       });
       if (response.ok) return true;
       // Drop 4xx batches (schema mismatch) to avoid an infinite retry loop;
-      // re-queue on 5xx transient server errors.
-      if (response.status >= 500) {
+      // re-queue on 5xx transient server errors unless clear() ran mid-flush.
+      if (response.status >= 500 && flushGen === clearGen) {
         buffer = [...batch, ...buffer];
         trimBuffer();
       }
       return false;
     } catch {
       // Fail gracefully when offline/airplane mode so chat UX is never disrupted.
-      buffer = [...batch, ...buffer];
-      trimBuffer();
+      if (flushGen === clearGen) {
+        buffer = [...batch, ...buffer];
+        trimBuffer();
+      }
       return false;
     } finally {
       isFlushing = false;
@@ -196,7 +202,7 @@ export function createMetricsReporter(
   ): Promise<T> {
     const t0 = performance.now();
     const result = await fn();
-    logMetric(name, performance.now() - t0);
+    logMetric(name, Math.max(0, performance.now() - t0));
     return result;
   }
 
@@ -207,6 +213,7 @@ export function createMetricsReporter(
     stop,
     getPendingCount: () => buffer.length,
     clear: () => {
+      clearGen += 1;
       buffer = [];
     },
     measureAsync,

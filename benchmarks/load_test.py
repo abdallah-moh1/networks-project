@@ -356,15 +356,14 @@ async def _run_client_reader(
                     else:
                         stats.seen_received_ids.add(msg_id)
                         stats.received_count += 1
-                if msg_id:
-                    try:
-                        await ws.send(
-                            json.dumps({"type": "confirm_delivery", "message_id": msg_id})
-                        )
-                    except websockets.ConnectionClosed as exc:
-                        if not all_done.is_set():
-                            stats.errors.append(f"confirm_send_closed({username}): {exc}")
-                        break
+                        try:
+                            await ws.send(
+                                json.dumps({"type": "confirm_delivery", "message_id": msg_id})
+                            )
+                        except websockets.ConnectionClosed as exc:
+                            if not all_done.is_set():
+                                stats.errors.append(f"confirm_send_closed({username}): {exc}")
+                            break
             elif msg_type == "message_delivered":
                 msg_id = str(frame.get("message_id", ""))
                 if msg_id in stats.send_times:

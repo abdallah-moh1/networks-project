@@ -51,16 +51,20 @@ function isObjectRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
 function isSeriesSummary(value: unknown): value is SeriesSummary {
   if (!isObjectRecord(value)) return false;
   return (
-    typeof value.count === "number" &&
-    typeof value.total_count === "number" &&
-    typeof value.avg === "number" &&
-    typeof value.p50 === "number" &&
-    typeof value.p95 === "number" &&
-    typeof value.min === "number" &&
-    typeof value.max === "number"
+    isFiniteNumber(value.count) &&
+    isFiniteNumber(value.total_count) &&
+    isFiniteNumber(value.avg) &&
+    isFiniteNumber(value.p50) &&
+    isFiniteNumber(value.p95) &&
+    isFiniteNumber(value.min) &&
+    isFiniteNumber(value.max)
   );
 }
 
@@ -86,9 +90,9 @@ export function isMetricsSnapshot(value: unknown): value is MetricsSnapshot {
   } = value;
 
   if (
-    typeof window_size !== "number" ||
-    typeof throughput_window_sec !== "number" ||
-    typeof uptime_sec !== "number" ||
+    !isFiniteNumber(window_size) ||
+    !isFiniteNumber(throughput_window_sec) ||
+    !isFiniteNumber(uptime_sec) ||
     typeof timestamp !== "string"
   ) {
     return false;
@@ -96,24 +100,24 @@ export function isMetricsSnapshot(value: unknown): value is MetricsSnapshot {
 
   if (
     !isObjectRecord(connections) ||
-    typeof connections.active !== "number" ||
-    typeof connections.peak !== "number"
+    !isFiniteNumber(connections.active) ||
+    !isFiniteNumber(connections.peak)
   ) {
     return false;
   }
 
   if (
     !isObjectRecord(throughput) ||
-    typeof throughput.msgs_in_per_sec !== "number" ||
-    typeof throughput.msgs_out_per_sec !== "number" ||
-    typeof throughput.total_msgs_per_sec !== "number" ||
-    typeof throughput.bytes_in_per_sec !== "number" ||
-    typeof throughput.bytes_out_per_sec !== "number" ||
-    typeof throughput.total_bytes_per_sec !== "number" ||
-    typeof throughput.ws_messages_in_total !== "number" ||
-    typeof throughput.ws_messages_out_total !== "number" ||
-    typeof throughput.ws_bytes_in_total !== "number" ||
-    typeof throughput.ws_bytes_out_total !== "number"
+    !isFiniteNumber(throughput.msgs_in_per_sec) ||
+    !isFiniteNumber(throughput.msgs_out_per_sec) ||
+    !isFiniteNumber(throughput.total_msgs_per_sec) ||
+    !isFiniteNumber(throughput.bytes_in_per_sec) ||
+    !isFiniteNumber(throughput.bytes_out_per_sec) ||
+    !isFiniteNumber(throughput.total_bytes_per_sec) ||
+    !isFiniteNumber(throughput.ws_messages_in_total) ||
+    !isFiniteNumber(throughput.ws_messages_out_total) ||
+    !isFiniteNumber(throughput.ws_bytes_in_total) ||
+    !isFiniteNumber(throughput.ws_bytes_out_total)
   ) {
     return false;
   }
@@ -128,8 +132,8 @@ export function isMetricsSnapshot(value: unknown): value is MetricsSnapshot {
 
   if (
     !isObjectRecord(http) ||
-    typeof http.requests_total !== "number" ||
-    typeof http.bytes_out_total !== "number" ||
+    !isFiniteNumber(http.requests_total) ||
+    !isFiniteNumber(http.bytes_out_total) ||
     !isObjectRecord(http.status_counts) ||
     !isObjectRecord(http.routes)
   ) {
@@ -137,13 +141,13 @@ export function isMetricsSnapshot(value: unknown): value is MetricsSnapshot {
   }
 
   return (
-    Object.values(http.status_counts).every((v) => typeof v === "number") &&
+    Object.values(http.status_counts).every(isFiniteNumber) &&
     Object.values(http.routes).every(
       (route) =>
         isObjectRecord(route) &&
-        typeof route.count === "number" &&
-        typeof route.errors === "number" &&
-        typeof route.bytes_out_total === "number" &&
+        isFiniteNumber(route.count) &&
+        isFiniteNumber(route.errors) &&
+        isFiniteNumber(route.bytes_out_total) &&
         isSeriesSummary(route.latency_ms),
     )
   );
@@ -172,7 +176,8 @@ export function formatRate(rate: number, unit: string): string {
 }
 
 export function formatUptime(seconds: number): string {
-  const whole = Math.max(0, Math.floor(seconds));
+  if (!Number.isFinite(seconds) || seconds <= 0) return "0s";
+  const whole = Math.floor(seconds);
   const hrs = Math.floor(whole / 3600);
   const mins = Math.floor((whole % 3600) / 60);
   const secs = whole % 60;
