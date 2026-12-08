@@ -44,6 +44,8 @@ export function setWsMetricHook(fn: MetricFn): void {
 let socket: WebSocket | null = null;
 let stopped = true; // true after logout / session_replaced -> no auto-reconnect
 let authenticated = false;
+let socketUser: string | null = null; // who this socket is logged in as
+let syncing = false; // true between sync_request and sync_complete
 let pingTimer: ReturnType<typeof setTimeout> | undefined;
 let deadTimer: ReturnType<typeof setTimeout> | undefined;
 let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
@@ -63,6 +65,13 @@ export function connect(): void {
   const username = getUsername();
   if (!username) return; // not logged in
   stopped = false;
+  if (socket && socketUser !== username) {
+    // Logged out and in as someone else: drop the old user's socket first.
+    const old = socket;
+    socket = null;
+    clearHeartbeat();
+    old.close();
+  }
   if (socket && socket.readyState <= WebSocket.OPEN) return; // already connecting/open
 
   clearTimeout(reconnectTimer);
@@ -73,6 +82,7 @@ export function connect(): void {
     `${proto}//${location.host}/api/ws?username=${encodeURIComponent(username)}`,
   );
   socket = ws;
+  socketUser = username;
 
   ws.onopen = () => {
     resetHeartbeat();
@@ -215,6 +225,7 @@ function handleFrame(frame: ServerFrame): void {
       authenticated = true;
       emit({ type: "connection_changed", connected: true });
       // Reconnect sync: ask for everything newer than the last message we got.
+      syncing = true;
       rawSend({
         type: "sync_request",
         last_received_at: localStorage.getItem(lastReceivedKey()),
@@ -222,6 +233,7 @@ function handleFrame(frame: ServerFrame): void {
       break;
 
     case "sync_complete":
+      syncing = false;
       flushPending(); // replayed messages handled first, now send what we owe
       break;
 
@@ -230,11 +242,14 @@ function handleFrame(frame: ServerFrame): void {
       const createdAt = String(frame.created_at);
       noteReceived(createdAt);
       rawSend({ type: "confirm_delivery", message_id: id }); // it reached this phone
-      publishIncomingChatMessage({
-        message_id: id,
-        sender_username: String(frame.sender_username),
-        created_at: createdAt,
-      });
+      if (!syncing) {
+        // Home page unread badges: only live messages (sync replays are already counted by GET /chats)
+        publishIncomingChatMessage({
+          message_id: id,
+          sender_username: String(frame.sender_username),
+          created_at: createdAt,
+        });
+      }
       break;
     }
 
