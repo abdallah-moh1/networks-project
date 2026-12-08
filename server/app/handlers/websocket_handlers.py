@@ -1,8 +1,10 @@
+import time
 from datetime import datetime
 from uuid import UUID
 
 from app.db import get_pool
 from app.managers.communication_manager import CommunicationManager
+from app.metrics import record_db_handle
 
 
 class WebsocketHandlers:
@@ -23,23 +25,27 @@ class WebsocketHandlers:
             else None
         )
 
-        async with get_pool().acquire() as connection:
-            rows = await connection.fetch(
-                """
-                SELECT message_id, sender_username, encryption_nonce, ciphertext,
-                       created_at
-                FROM messages
-                WHERE recipient_username = $1
-                  AND (
-                      $2::timestamptz IS NULL
-                      OR delivered_at IS NULL
-                      OR created_at > $2
-                  )
-                ORDER BY created_at, message_id
-                """,
-                username,
-                last_received_at,
-            )
+        db_start = time.perf_counter()
+        try:
+            async with get_pool().acquire() as connection:
+                rows = await connection.fetch(
+                    """
+                    SELECT message_id, sender_username, encryption_nonce, ciphertext,
+                           created_at
+                    FROM messages
+                    WHERE recipient_username = $1
+                      AND (
+                          $2::timestamptz IS NULL
+                          OR delivered_at IS NULL
+                          OR created_at > $2
+                      )
+                    ORDER BY created_at, message_id
+                    """,
+                    username,
+                    last_received_at,
+                )
+        finally:
+            record_db_handle((time.perf_counter() - db_start) * 1000.0)
 
         for row in rows:
             await CommunicationManager.send_json(
@@ -66,59 +72,63 @@ class WebsocketHandlers:
         error: tuple[str, str] | None = None
         inserted = None
 
-        async with get_pool().acquire() as connection:
-            async with connection.transaction():
-                recipient_exists = await connection.fetchval(
-                    "SELECT EXISTS(SELECT 1 FROM users WHERE username = $1)",
-                    recipient_username,
-                )
-                if not recipient_exists:
-                    error = ("unknown_recipient", "The recipient does not exist.")
-                else:
-                    inserted = await connection.fetchrow(
-                        """
-                        INSERT INTO messages (
+        db_start = time.perf_counter()
+        try:
+            async with get_pool().acquire() as connection:
+                async with connection.transaction():
+                    recipient_exists = await connection.fetchval(
+                        "SELECT EXISTS(SELECT 1 FROM users WHERE username = $1)",
+                        recipient_username,
+                    )
+                    if not recipient_exists:
+                        error = ("unknown_recipient", "The recipient does not exist.")
+                    else:
+                        inserted = await connection.fetchrow(
+                            """
+                            INSERT INTO messages (
+                                message_id,
+                                sender_username,
+                                recipient_username,
+                                encryption_nonce,
+                                ciphertext,
+                                created_at
+                            )
+                            VALUES ($1, $2, $3, $4, $5, $6)
+                            ON CONFLICT (message_id) DO NOTHING
+                            RETURNING message_id
+                            """,
                             message_id,
-                            sender_username,
+                            username,
                             recipient_username,
                             encryption_nonce,
                             ciphertext,
-                            created_at
+                            created_at,
                         )
-                        VALUES ($1, $2, $3, $4, $5, $6)
-                        ON CONFLICT (message_id) DO NOTHING
-                        RETURNING message_id
-                        """,
-                        message_id,
-                        username,
-                        recipient_username,
-                        encryption_nonce,
-                        ciphertext,
-                        created_at,
-                    )
-                    if inserted is None:
-                        existing = await connection.fetchrow(
-                            """
-                            SELECT sender_username, recipient_username,
-                                   encryption_nonce, ciphertext, created_at
-                            FROM messages
-                            WHERE message_id = $1
-                            """,
-                            message_id,
-                        )
-                        if (
-                            existing is None
-                            or existing["sender_username"] != username
-                            or existing["recipient_username"] != recipient_username
-                            or existing["encryption_nonce"] != encryption_nonce
-                            or existing["ciphertext"] != ciphertext
-                            or existing["created_at"] != created_at
-                        ):
-                            error = (
-                                "malformed_frame",
-                                "message_id has already been used for a different "
-                                "message.",
+                        if inserted is None:
+                            existing = await connection.fetchrow(
+                                """
+                                SELECT sender_username, recipient_username,
+                                       encryption_nonce, ciphertext, created_at
+                                FROM messages
+                                WHERE message_id = $1
+                                """,
+                                message_id,
                             )
+                            if (
+                                existing is None
+                                or existing["sender_username"] != username
+                                or existing["recipient_username"] != recipient_username
+                                or existing["encryption_nonce"] != encryption_nonce
+                                or existing["ciphertext"] != ciphertext
+                                or existing["created_at"] != created_at
+                            ):
+                                error = (
+                                    "malformed_frame",
+                                    "message_id has already been used for a different "
+                                    "message.",
+                                )
+        finally:
+            record_db_handle((time.perf_counter() - db_start) * 1000.0)
 
         if error is not None:
             await CommunicationManager.send_error(
@@ -154,38 +164,42 @@ class WebsocketHandlers:
         username: str, message: dict[str, object]
     ) -> None:
         message_id = UUID(str(message["message_id"]))
-        async with get_pool().acquire() as connection:
-            async with connection.transaction():
-                updated = await connection.fetchrow(
-                    """
-                    UPDATE messages
-                    SET delivered_at = NOW()
-                    WHERE message_id = $1
-                      AND recipient_username = $2
-                      AND delivered_at IS NULL
-                    RETURNING sender_username
-                    """,
-                    message_id,
-                    username,
-                )
-
-                if updated is not None:
-                    sender_username = updated["sender_username"]
-                    invalid_receipt = False
-                else:
-                    existing = await connection.fetchrow(
+        db_start = time.perf_counter()
+        try:
+            async with get_pool().acquire() as connection:
+                async with connection.transaction():
+                    updated = await connection.fetchrow(
                         """
-                        SELECT recipient_username
-                        FROM messages
+                        UPDATE messages
+                        SET delivered_at = NOW()
                         WHERE message_id = $1
+                          AND recipient_username = $2
+                          AND delivered_at IS NULL
+                        RETURNING sender_username
                         """,
                         message_id,
+                        username,
                     )
-                    invalid_receipt = (
-                        existing is None
-                        or existing["recipient_username"] != username
-                    )
-                    sender_username = None
+
+                    if updated is not None:
+                        sender_username = updated["sender_username"]
+                        invalid_receipt = False
+                    else:
+                        existing = await connection.fetchrow(
+                            """
+                            SELECT recipient_username
+                            FROM messages
+                            WHERE message_id = $1
+                            """,
+                            message_id,
+                        )
+                        invalid_receipt = (
+                            existing is None
+                            or existing["recipient_username"] != username
+                        )
+                        sender_username = None
+        finally:
+            record_db_handle((time.perf_counter() - db_start) * 1000.0)
 
         if invalid_receipt:
             await CommunicationManager.send_error(
@@ -210,50 +224,54 @@ class WebsocketHandlers:
         newly_read_by_sender: dict[str, list[UUID]] = {}
         read_at_by_id: dict[UUID, datetime] = {}
 
-        async with get_pool().acquire() as connection:
-            async with connection.transaction():
-                rows = await connection.fetch(
-                    """
-                    SELECT message_id, sender_username, recipient_username, read_at
-                    FROM messages
-                    WHERE message_id = ANY($1::uuid[])
-                    ORDER BY message_id
-                    FOR UPDATE
-                    """,
-                    message_ids,
-                )
-                rows_by_id = {row["message_id"]: row for row in rows}
-                invalid_receipt = len(rows_by_id) != len(message_ids) or any(
-                    message_id not in rows_by_id
-                    or rows_by_id[message_id]["recipient_username"] != username
-                    for message_id in message_ids
-                )
-
-                if not invalid_receipt:
-                    newly_read_ids = {
-                        message_id
-                        for message_id in message_ids
-                        if rows_by_id[message_id]["read_at"] is None
-                    }
-                    updated_rows = await connection.fetch(
+        db_start = time.perf_counter()
+        try:
+            async with get_pool().acquire() as connection:
+                async with connection.transaction():
+                    rows = await connection.fetch(
                         """
-                        UPDATE messages
-                        SET read_at = COALESCE(read_at, NOW()),
-                            delivered_at = COALESCE(delivered_at, NOW())
+                        SELECT message_id, sender_username, recipient_username, read_at
+                        FROM messages
                         WHERE message_id = ANY($1::uuid[])
-                          AND recipient_username = $2
-                        RETURNING message_id, sender_username, read_at
+                        ORDER BY message_id
+                        FOR UPDATE
                         """,
                         message_ids,
-                        username,
                     )
-                    for row in updated_rows:
-                        message_id = row["message_id"]
-                        if message_id in newly_read_ids:
-                            newly_read_by_sender.setdefault(
-                                row["sender_username"], []
-                            ).append(message_id)
-                            read_at_by_id[message_id] = row["read_at"]
+                    rows_by_id = {row["message_id"]: row for row in rows}
+                    invalid_receipt = len(rows_by_id) != len(message_ids) or any(
+                        message_id not in rows_by_id
+                        or rows_by_id[message_id]["recipient_username"] != username
+                        for message_id in message_ids
+                    )
+
+                    if not invalid_receipt:
+                        newly_read_ids = {
+                            message_id
+                            for message_id in message_ids
+                            if rows_by_id[message_id]["read_at"] is None
+                        }
+                        updated_rows = await connection.fetch(
+                            """
+                            UPDATE messages
+                            SET read_at = COALESCE(read_at, NOW()),
+                                delivered_at = COALESCE(delivered_at, NOW())
+                            WHERE message_id = ANY($1::uuid[])
+                              AND recipient_username = $2
+                            RETURNING message_id, sender_username, read_at
+                            """,
+                            message_ids,
+                            username,
+                        )
+                        for row in updated_rows:
+                            message_id = row["message_id"]
+                            if message_id in newly_read_ids:
+                                newly_read_by_sender.setdefault(
+                                    row["sender_username"], []
+                                ).append(message_id)
+                                read_at_by_id[message_id] = row["read_at"]
+        finally:
+            record_db_handle((time.perf_counter() - db_start) * 1000.0)
 
         if invalid_receipt:
             await CommunicationManager.send_error(

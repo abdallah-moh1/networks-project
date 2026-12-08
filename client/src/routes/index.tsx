@@ -3,6 +3,7 @@ import { Login } from "./Login";
 import { Chats } from "./Chats";
 import { ChatThread } from "./ChatThread";
 import { Metrics } from "./Metrics";
+import { NearbyUsers } from "./NearbyUsers";
 import { SignUp } from "./SignUp";
 import { RequireAuth } from "./RequireAuth";
 
@@ -32,6 +33,14 @@ export const routes: RouteObject[] = [
     element: (
       <RequireAuth>
         <ChatThread />
+      </RequireAuth>
+    ),
+  },
+  {
+    path: "users",
+    element: (
+      <RequireAuth>
+        <NearbyUsers />
       </RequireAuth>
     ),
   },

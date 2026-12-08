@@ -1,12 +1,14 @@
 # server/app/routes/users.py
 # Person 3: public-key endpoints for end-to-end encryption.
 # Person 1: JWT authentication integration.
+# Person 4: user directory endpoint (GET /api/users).
 
 import base64
 import binascii
 
 from app.core.auth import get_current_user
 from app.db import get_pool
+from app.utils import get_online_usernames
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
@@ -77,3 +79,41 @@ async def update_my_public_key(
         "username": username,
         "public_key": body.public_key,
     }
+
+
+# ---------------------------------------------------------------------------
+# Person 4: User directory endpoint (GET /api/users).
+# ---------------------------------------------------------------------------
+class UserDirectoryEntry(BaseModel):
+    username: str
+    first_name: str
+    last_name: str
+    is_online: bool
+
+
+@router.get("", response_model=list[UserDirectoryEntry])
+async def list_users(current_user: str = Depends(get_current_user)):
+    """Return all registered users except the caller with live O(1) online status."""
+    rows = await get_pool().fetch(
+        """
+        SELECT username, first_name, last_name
+        FROM users
+        WHERE username <> $1
+        ORDER BY LOWER(username), username
+        """,
+        current_user,
+    )
+    # Snapshot the active WebSocket user set once so each lookup is O(1)
+    # rather than rebuilding the set per row (O(N * M)).
+    online_usernames = get_online_usernames()
+    entries = [
+        UserDirectoryEntry(
+            username=row["username"],
+            first_name=row["first_name"],
+            last_name=row["last_name"],
+            is_online=row["username"] in online_usernames,
+        )
+        for row in rows
+    ]
+    entries.sort(key=lambda entry: (not entry.is_online, entry.username.lower()))
+    return entries

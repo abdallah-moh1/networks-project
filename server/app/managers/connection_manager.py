@@ -1,3 +1,10 @@
+import time
+
+from app.metrics import (
+    estimate_json_bytes,
+    observe_active_connections,
+    record_ws_send,
+)
 from app.utils import logger
 from app.websocket_messages import ServerWebSocketMessageType
 from fastapi import WebSocket, WebSocketDisconnect
@@ -18,6 +25,7 @@ class ConnectionManager:
         old_client_ip = self._client_ips.get(username, "unknown")
         self.active_connections[username] = websocket
         self._client_ips[username] = client_ip
+        observe_active_connections()
 
         if old_websocket is not None and old_websocket is not websocket:
             logger.info(
@@ -76,16 +84,20 @@ class ConnectionManager:
             "username": username,
             "is_online": is_online,
         }
+        payload_bytes = estimate_json_bytes(message)
         for recipient, websocket in list(self.active_connections.items()):
             if recipient == username:
                 continue
 
+            start = time.perf_counter()
             try:
                 await websocket.send_json(message)
             except (OSError, RuntimeError, WebSocketDisconnect):
                 logger.debug(
                     f"Could not broadcast presence for {username!r} to {recipient!r}"
                 )
+            else:
+                record_ws_send((time.perf_counter() - start) * 1000.0, payload_bytes)
 
     def get_connection(self, username: str) -> WebSocket | None:
         return self.active_connections.get(username)
