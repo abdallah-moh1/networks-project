@@ -1,31 +1,18 @@
-import {
-  getAccessToken,
-  getRefreshToken,
-  setAccessToken,
-  clearSession,
-} from "./storage";
+// HTTP helper: adds the access token, retries once after a 401 using a
+// single shared refresh (single-flight lock), and times every request.
+import { clearSession, getAccessToken, getRefreshToken, setAccessToken } from "./storage";
 
-let refreshPromise: Promise<string> | null = null;
-
-type MetricHook = (
-  name: string,
-  value: number
-) => void;
-
+type MetricHook = (name: string, value: number) => void;
 let logMetric: MetricHook = () => {};
-
-export function setApiMetricHook(
-  hook: MetricHook
-): void {
+export const setApiMetricHook = (hook: MetricHook) => {
   logMetric = hook;
-}
+};
 
-async function measuredFetch(
-  url: string,
-  options: RequestInit = {}
-): Promise<Response> {
+const JSON_HEADERS = { "Content-Type": "application/json" };
+const isAuthUrl = (url: string) => /^\/api\/auth(?:\/|$)/.test(url);
+
+async function timedFetch(url: string, options?: RequestInit): Promise<Response> {
   const start = performance.now();
-
   try {
     return await fetch(url, options);
   } finally {
@@ -33,116 +20,56 @@ async function measuredFetch(
   }
 }
 
-export async function refreshAccessToken(): Promise<string> {
-  if (refreshPromise) {
-    return refreshPromise;
-  }
+let refreshPromise: Promise<string> | null = null;
 
-  const refreshToken = getRefreshToken();
-
-  if (!refreshToken) {
-    clearSession();
-    throw new Error("No refresh token");
-  }
-
-  refreshPromise = (async () => {
-    const response = await measuredFetch(
-      "/api/auth/refresh",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          refresh_token: refreshToken,
-        }),
-      }
-    );
-
-    if (!response.ok) {
-      if (response.status === 401 &&
-          getRefreshToken() === refreshToken) {
-        clearSession();
-      }
-
+// Simultaneous 401s and WebSocket token_expired errors all await ONE refresh.
+export function refreshAccessToken(): Promise<string> {
+  refreshPromise ??= (async () => {
+    const refreshToken = getRefreshToken();
+    if (!refreshToken) {
+      clearSession();
+      throw new Error("No refresh token");
+    }
+    const res = await timedFetch("/api/auth/refresh", {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ refresh_token: refreshToken }),
+    });
+    if (getRefreshToken() !== refreshToken) throw new Error("Session changed");
+    if (!res.ok) {
+      if (res.status === 401) clearSession();
       throw new Error("Token refresh failed");
     }
-
-    const data = await response.json();
-
-    if (getRefreshToken() !== refreshToken) {
-      throw new Error("Session changed");
-    }
-
-    setAccessToken(data.access_token);
-
-    return data.access_token;
-  })();
-
-  try {
-    return await refreshPromise;
-  } finally {
+    const { access_token } = (await res.json()) as { access_token: string };
+    setAccessToken(access_token);
+    return access_token;
+  })().finally(() => {
     refreshPromise = null;
-  }
+  });
+  return refreshPromise;
 }
 
-export async function apiFetch(
-  url: string,
-  options: RequestInit = {}
-): Promise<Response> {
+export async function apiFetch(url: string, options: RequestInit = {}): Promise<Response> {
   const headers = new Headers(options.headers);
+  const token = getAccessToken();
+  const session = getRefreshToken();
+  if (token && !isAuthUrl(url)) headers.set("Authorization", `Bearer ${token}`);
 
-  const isAuthEndpoint = /^\/api\/auth(?:\/|$)/.test(url);
-
-  const accessToken = getAccessToken();
-  const sessionToken = getRefreshToken();
-
-  if (accessToken && !isAuthEndpoint) {
-    headers.set(
-      "Authorization",
-      `Bearer ${accessToken}`
-    );
-  }
-
-  const response = await measuredFetch(url, {
-    ...options,
-    headers,
-  });
-
-  if (response.status !== 401 || isAuthEndpoint) {
-    return response;
-  }
-
-  if (getRefreshToken() !== sessionToken) {
-    throw new Error("Session changed");
-  }
+  const res = await timedFetch(url, { ...options, headers });
+  if (res.status !== 401 || isAuthUrl(url)) return res;
+  if (getRefreshToken() !== session) throw new Error("Session changed");
 
   try {
-    const currentToken = getAccessToken();
-
-    const newToken =
-      currentToken && currentToken !== accessToken
-        ? currentToken
-        : await refreshAccessToken();
-
-    if (getRefreshToken() !== sessionToken) {
-      throw new Error("Session changed");
-    }
-
-    headers.set(
-      "Authorization",
-      `Bearer ${newToken}`
-    );
-
-    return await measuredFetch(url, {
-      ...options,
-      headers,
-    });
+    const current = getAccessToken();
+    const fresh = current && current !== token ? current : await refreshAccessToken();
+    if (getRefreshToken() !== session) throw new Error("Session changed");
+    headers.set("Authorization", `Bearer ${fresh}`);
+    return await timedFetch(url, { ...options, headers });
   } catch (error) {
-    if (!getRefreshToken()) {
-      window.location.replace("/login");
-    }
-
+    if (!getRefreshToken()) window.location.replace("/login");
     throw error;
   }
 }
+
+export const postJson = (url: string, body: unknown) =>
+  apiFetch(url, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(body) });

@@ -1,3 +1,4 @@
+// Types + formatting for the /api/metrics snapshot shown on the Metrics page.
 export interface SeriesSummary {
   count: number;
   total_count: number;
@@ -8,22 +9,14 @@ export interface SeriesSummary {
   max: number;
 }
 
-export interface HttpRouteSummary {
-  count: number;
-  errors: number;
-  bytes_out_total: number;
-  latency_ms: SeriesSummary;
-}
+type SeriesMap = Record<string, SeriesSummary>;
 
 export interface MetricsSnapshot {
   window_size: number;
   throughput_window_sec: number;
   uptime_sec: number;
   timestamp: string;
-  connections: {
-    active: number;
-    peak: number;
-  };
+  connections: { active: number; peak: number };
   throughput: {
     msgs_in_per_sec: number;
     msgs_out_per_sec: number;
@@ -36,354 +29,91 @@ export interface MetricsSnapshot {
     ws_bytes_in_total: number;
     ws_bytes_out_total: number;
   };
-  server_latencies_ms: Record<string, SeriesSummary>;
-  client_latencies_ms: Record<string, SeriesSummary>;
-  payload_bytes: Record<string, SeriesSummary>;
+  server_latencies_ms: SeriesMap;
+  client_latencies_ms: SeriesMap;
+  payload_bytes: SeriesMap;
   http: {
     requests_total: number;
     bytes_out_total: number;
     status_counts: Record<string, number>;
-    routes: Record<string, HttpRouteSummary>;
+    routes: Record<string, { count: number; errors: number; bytes_out_total: number; latency_ms: SeriesSummary }>;
   };
 }
 
-function isObjectRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
-}
+export const EMPTY_SERIES: SeriesSummary = { count: 0, total_count: 0, avg: 0, p50: 0, p95: 0, min: 0, max: 0 };
 
-function isFiniteNumber(value: unknown): value is number {
-  return typeof value === "number" && Number.isFinite(value);
-}
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
-function isSeriesSummary(value: unknown): value is SeriesSummary {
-  if (!isObjectRecord(value)) return false;
+// Shape check so a bad response never crashes the dashboard.
+export function isMetricsSnapshot(v: unknown): v is MetricsSnapshot {
   return (
-    isFiniteNumber(value.count) &&
-    isFiniteNumber(value.total_count) &&
-    isFiniteNumber(value.avg) &&
-    isFiniteNumber(value.p50) &&
-    isFiniteNumber(value.p95) &&
-    isFiniteNumber(value.min) &&
-    isFiniteNumber(value.max)
+    isObj(v) &&
+    typeof v.timestamp === "string" &&
+    ["connections", "throughput", "server_latencies_ms", "client_latencies_ms", "payload_bytes"].every((k) => isObj(v[k])) &&
+    isObj(v.http) &&
+    isObj(v.http.status_counts) &&
+    isObj(v.http.routes)
   );
 }
 
-function isSeriesMap(value: unknown): value is Record<string, SeriesSummary> {
-  if (!isObjectRecord(value)) return false;
-  return Object.values(value).every(isSeriesSummary);
+const ok = (n: number) => Number.isFinite(n) && n > 0;
+
+export const formatMs = (v: number) => (ok(v) ? `${v.toFixed(v >= 100 ? 1 : 2)} ms` : "0.00 ms");
+export const formatRate = (v: number, unit: string) => (ok(v) ? `${v.toFixed(v >= 10 ? 1 : 2)} ${unit}` : `0.0 ${unit}`);
+
+export function formatBytes(b: number): string {
+  if (!ok(b)) return "0 B";
+  if (b < 1024) return `${Math.round(b)} B`;
+  return b < 1024 ** 2 ? `${(b / 1024).toFixed(2)} KB` : `${(b / 1024 ** 2).toFixed(2)} MB`;
 }
 
-export function isMetricsSnapshot(value: unknown): value is MetricsSnapshot {
-  if (!isObjectRecord(value)) return false;
-
-  const {
-    window_size,
-    throughput_window_sec,
-    uptime_sec,
-    timestamp,
-    connections,
-    throughput,
-    server_latencies_ms,
-    client_latencies_ms,
-    payload_bytes,
-    http,
-  } = value;
-
-  if (
-    !isFiniteNumber(window_size) ||
-    !isFiniteNumber(throughput_window_sec) ||
-    !isFiniteNumber(uptime_sec) ||
-    typeof timestamp !== "string"
-  ) {
-    return false;
-  }
-
-  if (
-    !isObjectRecord(connections) ||
-    !isFiniteNumber(connections.active) ||
-    !isFiniteNumber(connections.peak)
-  ) {
-    return false;
-  }
-
-  if (
-    !isObjectRecord(throughput) ||
-    !isFiniteNumber(throughput.msgs_in_per_sec) ||
-    !isFiniteNumber(throughput.msgs_out_per_sec) ||
-    !isFiniteNumber(throughput.total_msgs_per_sec) ||
-    !isFiniteNumber(throughput.bytes_in_per_sec) ||
-    !isFiniteNumber(throughput.bytes_out_per_sec) ||
-    !isFiniteNumber(throughput.total_bytes_per_sec) ||
-    !isFiniteNumber(throughput.ws_messages_in_total) ||
-    !isFiniteNumber(throughput.ws_messages_out_total) ||
-    !isFiniteNumber(throughput.ws_bytes_in_total) ||
-    !isFiniteNumber(throughput.ws_bytes_out_total)
-  ) {
-    return false;
-  }
-
-  if (
-    !isSeriesMap(server_latencies_ms) ||
-    !isSeriesMap(client_latencies_ms) ||
-    !isSeriesMap(payload_bytes)
-  ) {
-    return false;
-  }
-
-  if (
-    !isObjectRecord(http) ||
-    !isFiniteNumber(http.requests_total) ||
-    !isFiniteNumber(http.bytes_out_total) ||
-    !isObjectRecord(http.status_counts) ||
-    !isObjectRecord(http.routes)
-  ) {
-    return false;
-  }
-
-  return (
-    Object.values(http.status_counts).every(isFiniteNumber) &&
-    Object.values(http.routes).every(
-      (route) =>
-        isObjectRecord(route) &&
-        isFiniteNumber(route.count) &&
-        isFiniteNumber(route.errors) &&
-        isFiniteNumber(route.bytes_out_total) &&
-        isSeriesSummary(route.latency_ms),
-    )
-  );
+export function formatUptime(sec: number): string {
+  if (!ok(sec)) return "0s";
+  const s = Math.floor(sec);
+  const [h, m, r] = [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60];
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return h ? `${h}h ${pad(m)}m` : m ? `${m}m ${pad(r)}s` : `${r}s`;
 }
 
-export function formatMs(value: number): string {
-  if (!Number.isFinite(value) || value <= 0) return "0.00 ms";
-  if (value >= 100) return `${value.toFixed(1)} ms`;
-  return `${value.toFixed(2)} ms`;
-}
+// ---------- CSV export ----------
+type Cell = string | number;
+const cell = (v: Cell) => (/[",\r\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
+const row = (cells: Cell[]) => cells.map(cell).join(",");
+const seriesCells = (s: SeriesSummary): Cell[] => [s.count, s.total_count, s.avg, s.p50, s.p95, s.min, s.max];
 
-export function formatBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
-  if (bytes < 1024) return `${Math.round(bytes)} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(2)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
-
-export function formatBytesPerSec(bytesPerSec: number): string {
-  return `${formatBytes(bytesPerSec)}/s`;
-}
-
-export function formatRate(rate: number, unit: string): string {
-  if (!Number.isFinite(rate) || rate <= 0) return `0.0 ${unit}`;
-  return `${rate.toFixed(rate >= 10 ? 1 : 2)} ${unit}`;
-}
-
-export function formatUptime(seconds: number): string {
-  if (!Number.isFinite(seconds) || seconds <= 0) return "0s";
-  const whole = Math.floor(seconds);
-  const hrs = Math.floor(whole / 3600);
-  const mins = Math.floor((whole % 3600) / 60);
-  const secs = whole % 60;
-  if (hrs > 0) return `${hrs}h ${String(mins).padStart(2, "0")}m`;
-  if (mins > 0) return `${mins}m ${String(secs).padStart(2, "0")}s`;
-  return `${secs}s`;
-}
-
-function escapeCsvCell(value: string | number): string {
-  const text = String(value);
-  if (/[",\r\n]/.test(text)) {
-    return `"${text.replace(/"/g, '""')}"`;
-  }
-  return text;
-}
-
-function csvRow(cells: Array<string | number>): string {
-  return cells.map(escapeCsvCell).join(",");
-}
-
-export function buildMetricsCsv(snapshot: MetricsSnapshot): string {
-  const rows: string[] = [
-    csvRow([
-      "category",
-      "metric",
-      "count",
-      "total_count",
-      "avg",
-      "p50",
-      "p95",
-      "min",
-      "max",
-      "unit_or_notes",
-    ]),
-    csvRow([
-      "connections",
-      "active",
-      snapshot.connections.active,
-      snapshot.connections.active,
-      snapshot.connections.active,
-      "",
-      "",
-      "",
-      snapshot.connections.peak,
-      "clients",
-    ]),
-    csvRow([
-      "connections",
-      "peak",
-      snapshot.connections.peak,
-      snapshot.connections.peak,
-      snapshot.connections.peak,
-      "",
-      "",
-      "",
-      snapshot.connections.peak,
-      "clients",
-    ]),
-    csvRow([
-      "throughput",
-      "msgs_in_per_sec",
-      snapshot.throughput.ws_messages_in_total,
-      snapshot.throughput.ws_messages_in_total,
-      snapshot.throughput.msgs_in_per_sec,
-      "",
-      "",
-      "",
-      "",
-      "msgs/sec",
-    ]),
-    csvRow([
-      "throughput",
-      "msgs_out_per_sec",
-      snapshot.throughput.ws_messages_out_total,
-      snapshot.throughput.ws_messages_out_total,
-      snapshot.throughput.msgs_out_per_sec,
-      "",
-      "",
-      "",
-      "",
-      "msgs/sec",
-    ]),
-    csvRow([
-      "throughput",
-      "total_msgs_per_sec",
-      snapshot.throughput.ws_messages_in_total +
-        snapshot.throughput.ws_messages_out_total,
-      snapshot.throughput.ws_messages_in_total +
-        snapshot.throughput.ws_messages_out_total,
-      snapshot.throughput.total_msgs_per_sec,
-      "",
-      "",
-      "",
-      "",
-      "msgs/sec",
-    ]),
-    csvRow([
-      "throughput",
-      "bytes_in_per_sec",
-      snapshot.throughput.ws_bytes_in_total,
-      snapshot.throughput.ws_bytes_in_total,
-      snapshot.throughput.bytes_in_per_sec,
-      "",
-      "",
-      "",
-      "",
-      "bytes/sec",
-    ]),
-    csvRow([
-      "throughput",
-      "bytes_out_per_sec",
-      snapshot.throughput.ws_bytes_out_total,
-      snapshot.throughput.ws_bytes_out_total,
-      snapshot.throughput.bytes_out_per_sec,
-      "",
-      "",
-      "",
-      "",
-      "bytes/sec",
-    ]),
-    csvRow([
-      "throughput",
-      "total_bytes_per_sec",
-      snapshot.throughput.ws_bytes_in_total +
-        snapshot.throughput.ws_bytes_out_total,
-      snapshot.throughput.ws_bytes_in_total +
-        snapshot.throughput.ws_bytes_out_total,
-      snapshot.throughput.total_bytes_per_sec,
-      "",
-      "",
-      "",
-      "",
-      "bytes/sec",
-    ]),
+export function buildMetricsCsv(s: MetricsSnapshot): string {
+  const t = s.throughput;
+  const msgs = t.ws_messages_in_total + t.ws_messages_out_total;
+  const bytes = t.ws_bytes_in_total + t.ws_bytes_out_total;
+  // [metric, total, rate, unit]
+  const rates: [string, number, number, string][] = [
+    ["msgs_in_per_sec", t.ws_messages_in_total, t.msgs_in_per_sec, "msgs/sec"],
+    ["msgs_out_per_sec", t.ws_messages_out_total, t.msgs_out_per_sec, "msgs/sec"],
+    ["total_msgs_per_sec", msgs, t.total_msgs_per_sec, "msgs/sec"],
+    ["bytes_in_per_sec", t.ws_bytes_in_total, t.bytes_in_per_sec, "bytes/sec"],
+    ["bytes_out_per_sec", t.ws_bytes_out_total, t.bytes_out_per_sec, "bytes/sec"],
+    ["total_bytes_per_sec", bytes, t.total_bytes_per_sec, "bytes/sec"],
   ];
+  const groups: [string, SeriesMap, string][] = [
+    ["server_latency", s.server_latencies_ms, "ms"],
+    ["client_latency", s.client_latencies_ms, "ms"],
+    ["payload_bytes", s.payload_bytes, "bytes"],
+  ];
+  const { active, peak } = s.connections;
 
-  const appendSeriesGroup = (
-    category: string,
-    group: Record<string, SeriesSummary>,
-    unit: string,
-  ) => {
-    for (const [metric, summary] of Object.entries(group)) {
-      rows.push(
-        csvRow([
-          category,
-          metric,
-          summary.count,
-          summary.total_count,
-          summary.avg,
-          summary.p50,
-          summary.p95,
-          summary.min,
-          summary.max,
-          unit,
-        ]),
-      );
-    }
-  };
-
-  appendSeriesGroup("server_latency", snapshot.server_latencies_ms, "ms");
-  appendSeriesGroup("client_latency", snapshot.client_latencies_ms, "ms");
-  appendSeriesGroup("payload_bytes", snapshot.payload_bytes, "bytes");
-
-  rows.push(
-    csvRow([
-      "http_summary",
-      "requests_total",
-      snapshot.http.requests_total,
-      snapshot.http.requests_total,
-      "",
-      "",
-      "",
-      "",
-      "",
-      JSON.stringify(snapshot.http.status_counts),
-    ]),
-    csvRow([
-      "http_summary",
-      "bytes_out_total",
-      snapshot.http.bytes_out_total,
-      snapshot.http.bytes_out_total,
-      "",
-      "",
-      "",
-      "",
-      "",
-      "bytes",
-    ]),
-  );
-
-  for (const [route, stats] of Object.entries(snapshot.http.routes)) {
-    rows.push(
-      csvRow([
-        "http_route",
-        route,
-        stats.latency_ms.count,
-        stats.count,
-        stats.latency_ms.avg,
-        stats.latency_ms.p50,
-        stats.latency_ms.p95,
-        stats.latency_ms.min,
-        stats.latency_ms.max,
-        `errors=${stats.errors};bytes_out=${stats.bytes_out_total}`,
-      ]),
-    );
-  }
-
-  return rows.join("\r\n");
+  return [
+    row(["category", "metric", "count", "total_count", "avg", "p50", "p95", "min", "max", "unit_or_notes"]),
+    row(["connections", "active", active, active, active, "", "", "", peak, "clients"]),
+    row(["connections", "peak", peak, peak, peak, "", "", "", peak, "clients"]),
+    ...rates.map(([name, total, rate, unit]) => row(["throughput", name, total, total, rate, "", "", "", "", unit])),
+    ...groups.flatMap(([cat, map, unit]) =>
+      Object.entries(map).map(([name, sum]) => row([cat, name, ...seriesCells(sum), unit])),
+    ),
+    row(["http_summary", "requests_total", s.http.requests_total, s.http.requests_total, "", "", "", "", "", JSON.stringify(s.http.status_counts)]),
+    row(["http_summary", "bytes_out_total", s.http.bytes_out_total, s.http.bytes_out_total, "", "", "", "", "", "bytes"]),
+    ...Object.entries(s.http.routes).map(([route, r]) => {
+      const l = r.latency_ms;
+      return row(["http_route", route, l.count, r.count, l.avg, l.p50, l.p95, l.min, l.max, `errors=${r.errors};bytes_out=${r.bytes_out_total}`]);
+    }),
+  ].join("\r\n");
 }

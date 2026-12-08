@@ -3,7 +3,6 @@
 // an outbox that survives reloads, and offline sync on every reconnect.
 
 import { refreshAccessToken } from "./api";
-import { publishIncomingChatMessage } from "./chatEvents";
 import {
   getAccessToken,
   getPendingMessages,
@@ -25,7 +24,9 @@ const listeners = new Map<string, Set<Listener>>();
 export function onWsEvent(type: string, fn: Listener): () => void {
   if (!listeners.has(type)) listeners.set(type, new Set());
   listeners.get(type)!.add(fn);
-  return () => listeners.get(type)?.delete(fn);
+  return () => {
+    listeners.get(type)?.delete(fn);
+  };
 }
 
 function emit(frame: ServerFrame): void {
@@ -215,8 +216,13 @@ function noteReceived(createdAt: string): void {
   }
 }
 
+// Seen receipts that couldn't be sent yet (socket still connecting) wait here.
+const unsentSeen = new Set<string>();
+
 export function confirmSeen(messageIds: string[]): void {
-  if (messageIds.length > 0) rawSend({ type: "confirm_seen", message_ids: messageIds });
+  messageIds.forEach((id) => unsentSeen.add(id));
+  if (unsentSeen.size === 0 || !isConnected()) return;
+  if (rawSend({ type: "confirm_seen", message_ids: [...unsentSeen] })) unsentSeen.clear();
 }
 
 function handleFrame(frame: ServerFrame): void {
@@ -235,23 +241,15 @@ function handleFrame(frame: ServerFrame): void {
     case "sync_complete":
       syncing = false;
       flushPending(); // replayed messages handled first, now send what we owe
+      confirmSeen([]);
       break;
 
-    case "new_message": {
-      const id = String(frame.message_id);
-      const createdAt = String(frame.created_at);
-      noteReceived(createdAt);
-      rawSend({ type: "confirm_delivery", message_id: id }); // it reached this phone
-      if (!syncing) {
-        // Home page unread badges: only live messages (sync replays are already counted by GET /chats)
-        publishIncomingChatMessage({
-          message_id: id,
-          sender_username: String(frame.sender_username),
-          created_at: createdAt,
-        });
-      }
+    case "new_message":
+      noteReceived(String(frame.created_at));
+      rawSend({ type: "confirm_delivery", message_id: frame.message_id }); // it reached this phone
+      // Replays are already counted by GET /chats, so the home page skips them.
+      frame = { ...frame, replay: syncing };
       break;
-    }
 
     case "message_stored": {
       const id = String(frame.message_id);
