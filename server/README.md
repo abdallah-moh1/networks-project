@@ -2,7 +2,7 @@
 
 HTTP and WebSocket routes are mounted under `/api`. Local default: `http://localhost:8000`; docs: `/api/docs`, `/api/redoc`, `/api/openapi.json`.
 
-**Current identity:** Protected HTTP requests use `Authorization: Bearer <username>`; WebSocket connections use `?username=<username>`.
+**Current identity:** Protected HTTP requests use `Authorization: Bearer <access_token>`; WebSocket connections use `?token=<access_token>`.
 
 ## HTTP
 
@@ -75,7 +75,7 @@ An unknown conversation partner returns `404 {"detail":"unknown_user"}`.
 
 ## WebSocket
 
-Connect to `/api/ws?username=alice` (`ws://localhost:8000/api/ws?username=alice` locally). It sends `authenticated` on connect and presence updates to other clients. A second connection for the same username closes the old socket with reason `Session replaced`.
+Connect to `/api/ws?token=<access_token>` (`ws://localhost:8000/api/ws?token=<access_token>` locally). The access token is obtained via the auth endpoints. It sends `authenticated` on connect and presence updates to other clients. A second connection for the same username closes the old socket with reason `Session replaced`.
 
 Client frames are JSON. Fields shown are required; unknown fields are rejected.
 
