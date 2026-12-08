@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { LogOut, MessagesSquare, UserRound } from "lucide-react";
 import { subscribeToIncomingChatMessages } from "../lib/chatEvents";
+import { connect } from "../lib/ws";
 import "./styles/chats.css";
 
 interface Conversation {
@@ -179,9 +180,13 @@ export function Chats() {
     return () => controller.abort();
   }, [displayName, refreshKey]);
 
+  // Person 3: open the shared WebSocket as soon as the logged-in home page loads.
   useEffect(() => {
-    // TODO: Person 3: forward live new_message frames,
-    // not sync replays.
+    connect();
+  }, []);
+
+  useEffect(() => {
+    // Person 3: ws.ts forwards only live new_message frames here, not sync replays.
 
     return subscribeToIncomingChatMessages((message) => {
       if (seenMessageIds.current.has(message.message_id)) {
