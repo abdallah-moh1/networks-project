@@ -1,18 +1,44 @@
 import json
 
+from app.core.auth import decode_access_token
+from app.db import get_pool
 from app.managers import CommunicationManager, connection_manager
 from app.utils import get_online_usernames, logger
 from app.websocket_messages import ServerWebSocketMessageType
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
 
 router = APIRouter(prefix="/ws")
 
 
+async def get_username_from_token(token: str) -> str:
+    """Validate JWT access token and return username."""
+    username = decode_access_token(token)
+    user = await get_pool().fetchrow(
+        "SELECT username FROM users WHERE username = $1",
+        username,
+    )
+    if user is None:
+        raise ValueError("unknown_user")
+    return username
+
+
 @router.websocket("")
-async def websocket_endpoint(websocket: WebSocket, username: str):
-    # TODO: Connect this to Person 1's implementation.
-    # Resolve username from the authenticated access token before accepting.
+async def websocket_endpoint(
+    websocket: WebSocket,
+    token: str = Query(..., description="JWT access token"),
+):
     client_ip = websocket.client.host if websocket.client else "unknown"
+
+    # Authenticate using JWT token
+    try:
+        username = await get_username_from_token(token)
+    except ValueError as e:
+        await websocket.close(code=4001, reason=str(e))
+        return
+    except Exception:
+        await websocket.close(code=4001, reason="invalid_token")
+        return
+
     await connection_manager.connect(username, websocket, client_ip)
 
     await CommunicationManager.send_json(

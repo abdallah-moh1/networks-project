@@ -2,13 +2,11 @@ import os
 from datetime import datetime, timedelta, timezone
 
 import jwt
+from app.db import get_pool
 from argon2 import PasswordHasher
-from argon2.exceptions import VerificationError, InvalidHashError
+from argon2.exceptions import InvalidHashError, VerificationError
 from dotenv import load_dotenv
 from fastapi import Header, HTTPException
-
-from app.db import get_pool
-
 
 load_dotenv()
 
@@ -86,9 +84,7 @@ def decode_token(token: str, expected_type: str) -> str:
             token,
             JWT_SECRET_KEY,
             algorithms=[ALGORITHM],
-            options={
-                "require": ["sub", "type", "iat", "exp"]
-            },
+            options={"require": ["sub", "type", "iat", "exp"]},
         )
 
         username = payload.get("sub")
