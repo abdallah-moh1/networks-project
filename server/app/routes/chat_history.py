@@ -1,5 +1,6 @@
 from app.db import get_pool
-from app.routes.users import get_current_user
+
+from app.core.auth import get_current_user
 from fastapi import APIRouter, Depends, HTTPException
 
 router = APIRouter(prefix="/chats")
