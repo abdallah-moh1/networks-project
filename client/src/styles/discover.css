@@ -1,0 +1,114 @@
+/* Discover tab: people on this local Wi-Fi network with live online dots. */
+.user-row {
+  display: flex;
+  min-height: 76px;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 24px;
+  transition: background-color 150ms ease;
+}
+
+.user-row:hover {
+  background: #1b1b1b;
+}
+
+.avatar-wrap {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 44px;
+}
+
+.status-dot {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 11px;
+  height: 11px;
+  background: #666666;
+  border: 2px solid #121212;
+  border-radius: 50%;
+}
+
+.status-dot.is-online {
+  background: var(--online);
+}
+
+.user-copy {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.user-name-line {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.user-name,
+.user-handle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-name {
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.user-handle {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.user-status {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.user-status.is-online {
+  color: var(--online);
+}
+
+.user-chat-button {
+  display: grid;
+  min-width: 72px;
+  min-height: 40px;
+  padding: 0 16px;
+  place-items: center;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  background: var(--accent);
+  border-radius: 12px;
+  transition: filter 150ms ease;
+}
+
+.user-chat-button:hover {
+  filter: brightness(1.08);
+}
+
+.user-chat-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 380px) {
+  .user-row {
+    gap: 12px;
+    padding-right: 20px;
+    padding-left: 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .user-row,
+  .user-chat-button {
+    transition: none;
+  }
+}

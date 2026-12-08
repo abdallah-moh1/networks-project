@@ -1,3 +1,4 @@
+/* Home screen shell shared by the Chats and Discover tabs. */
 .chats-shell {
     display: flex;
     width: 100%;
@@ -119,14 +120,13 @@
 
 .chats-tab {
     position: relative;
+    display: grid;
+    place-items: center;
     flex: 1;
     min-width: 0;
     padding: 0 12px;
     color: var(--text-muted);
-    font: inherit;
-    background: transparent;
-    border: 0;
-    cursor: pointer;
+    text-decoration: none;
     transition: color 150ms ease;
 }
 
@@ -162,10 +162,7 @@
     gap: 16px;
     padding: 12px 24px;
     color: var(--text);
-    text-align: left;
-    background: transparent;
-    border: 0;
-    cursor: pointer;
+    text-decoration: none;
     transition: background-color 150ms ease;
 }
 
