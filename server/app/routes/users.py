@@ -1,28 +1,16 @@
 # server/app/routes/users.py
-# Person 3: public-key "phone book" endpoints used for end-to-end encryption.
-# The server only stores PUBLIC keys. Private keys never leave the phone.
-# (Person 4: add GET /users below these routes.)
+# Person 3: public-key endpoints for end-to-end encryption.
+# Person 1: JWT authentication integration.
 
 import base64
 import binascii
 
+from app.core.auth import get_current_user
 from app.db import get_pool
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 router = APIRouter(prefix="/users")
-
-
-# ---------------------------------------------------------------------------
-# TEMPORARY auth placeholder until Person 1 adds JWT auth.
-# For now the Bearer token is treated as the username (dev only!).
-# Person 1: replace this with `from app.core.auth import get_current_user`.
-# ---------------------------------------------------------------------------
-async def get_current_user(authorization: str = Header(default="")) -> str:
-    scheme, _, token = authorization.partition(" ")
-    if scheme.lower() != "bearer" or not token:
-        raise HTTPException(status_code=401, detail="not_authenticated")
-    return token
 
 
 class PublicKeyUpdate(BaseModel):
@@ -38,28 +26,54 @@ def is_valid_x25519_key(key_b64: str) -> bool:
 
 
 @router.get("/{username}/public-key")
-async def get_public_key(username: str):
-    """Return a user's X25519 public key so the caller can derive a shared chat key."""
+async def get_public_key(
+    username: str,
+    current_user: str = Depends(get_current_user),
+):
+    """Return a user's X25519 public key."""
     row = await get_pool().fetchrow(
-        "SELECT public_key FROM users WHERE username = $1", username
+        "SELECT public_key FROM users WHERE username = $1",
+        username,
     )
+
     if row is None:
-        raise HTTPException(status_code=404, detail="unknown_user")
-    return {"username": username, "public_key": row["public_key"]}
+        raise HTTPException(
+            status_code=404,
+            detail="unknown_user",
+        )
+
+    return {
+        "username": username,
+        "public_key": row["public_key"],
+    }
 
 
 @router.put("/me/public-key")
 async def update_my_public_key(
-    body: PublicKeyUpdate, username: str = Depends(get_current_user)
+    body: PublicKeyUpdate,
+    username: str = Depends(get_current_user),
 ):
     """Let the logged-in user upload/rotate their own public key."""
+
     if not is_valid_x25519_key(body.public_key):
-        raise HTTPException(status_code=400, detail="invalid_public_key")
+        raise HTTPException(
+            status_code=400,
+            detail="invalid_public_key",
+        )
+
     result = await get_pool().execute(
         "UPDATE users SET public_key = $1 WHERE username = $2",
         body.public_key,
         username,
     )
+
     if result == "UPDATE 0":
-        raise HTTPException(status_code=404, detail="unknown_user")
-    return {"username": username, "public_key": body.public_key}
+        raise HTTPException(
+            status_code=404,
+            detail="unknown_user",
+        )
+
+    return {
+        "username": username,
+        "public_key": body.public_key,
+    }
