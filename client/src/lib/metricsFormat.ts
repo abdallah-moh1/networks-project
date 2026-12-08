@@ -152,7 +152,6 @@ export function isMetricsSnapshot(value: unknown): value is MetricsSnapshot {
 export function formatMs(value: number): string {
   if (!Number.isFinite(value) || value <= 0) return "0.00 ms";
   if (value >= 100) return `${value.toFixed(1)} ms`;
-  if (value >= 10) return `${value.toFixed(2)} ms`;
   return `${value.toFixed(2)} ms`;
 }
 
@@ -343,12 +342,24 @@ export function buildMetricsCsv(snapshot: MetricsSnapshot): string {
       "requests_total",
       snapshot.http.requests_total,
       snapshot.http.requests_total,
-      snapshot.http.bytes_out_total,
+      "",
       "",
       "",
       "",
       "",
       JSON.stringify(snapshot.http.status_counts),
+    ]),
+    csvRow([
+      "http_summary",
+      "bytes_out_total",
+      snapshot.http.bytes_out_total,
+      snapshot.http.bytes_out_total,
+      "",
+      "",
+      "",
+      "",
+      "",
+      "bytes",
     ]),
   );
 

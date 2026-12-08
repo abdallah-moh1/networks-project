@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Activity,
   Download,
@@ -175,16 +175,22 @@ export function Metrics() {
   const [resetting, setResetting] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [lastUpdatedLabel, setLastUpdatedLabel] = useState<string>("--:--:--");
+  const pollGenRef = useRef(0);
+  const pollAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     if (paused) return;
 
-    const controller = new AbortController();
+    let disposed = false;
     let inFlight = false;
 
     const poll = () => {
-      if (inFlight) return;
+      if (inFlight || disposed) return;
       inFlight = true;
+
+      const controller = new AbortController();
+      pollAbortRef.current = controller;
+      const requestGen = ++pollGenRef.current;
 
       fetch("/api/metrics", {
         signal: controller.signal,
@@ -201,12 +207,17 @@ export function Metrics() {
           return raw;
         })
         .then((raw) => {
+          if (disposed || requestGen !== pollGenRef.current) return;
           setSnapshot(raw);
           setError(null);
           setLastUpdatedLabel(new Date().toLocaleTimeString());
         })
         .catch((reason: unknown) => {
-          if (reason instanceof DOMException && reason.name === "AbortError") {
+          if (
+            disposed ||
+            requestGen !== pollGenRef.current ||
+            (reason instanceof DOMException && reason.name === "AbortError")
+          ) {
             return;
           }
           setError(
@@ -217,7 +228,9 @@ export function Metrics() {
         })
         .finally(() => {
           inFlight = false;
-          if (!controller.signal.aborted) setLoading(false);
+          if (!disposed && requestGen === pollGenRef.current) {
+            setLoading(false);
+          }
         });
     };
 
@@ -225,7 +238,8 @@ export function Metrics() {
     const intervalId = window.setInterval(poll, POLL_INTERVAL_MS);
 
     return () => {
-      controller.abort();
+      disposed = true;
+      pollAbortRef.current?.abort();
       window.clearInterval(intervalId);
     };
   }, [paused, refreshKey]);
@@ -233,6 +247,8 @@ export function Metrics() {
   async function handleReset() {
     if (resetting) return;
     setResetting(true);
+    pollGenRef.current += 1;
+    pollAbortRef.current?.abort();
     try {
       const response = await fetch("/api/metrics/reset", { method: "POST" });
       if (!response.ok) {
@@ -384,6 +400,7 @@ export function Metrics() {
             className="metrics-btn metrics-btn-primary"
             type="button"
             onClick={() => {
+              setPaused(false);
               setLoading(true);
               setError(null);
               setRefreshKey((key) => key + 1);

@@ -219,6 +219,32 @@ class MetricsApiAndMiddlewareTests(unittest.TestCase):
         self.assertEqual(snap["http"]["status_counts"], {"500": 1})
         self.assertEqual(snap["http"]["routes"]["GET /api/boom"]["errors"], 1)
 
+    def test_middleware_collapses_mounted_static_paths(self) -> None:
+        test_app = _build_test_app()
+
+        async def dummy_static(scope, receive, send) -> None:
+            await send(
+                {
+                    "type": "http.response.start",
+                    "status": 200,
+                    "headers": [(b"content-type", b"application/javascript")],
+                }
+            )
+            await send({"type": "http.response.body", "body": b"console.log(1);"})
+
+        test_app.mount("/assets", dummy_static)
+        client = TestClient(test_app)
+
+        with patch("app.metrics.collector.get_online_usernames", return_value=set()):
+            resp = client.get("/assets/index-123.js")
+            self.assertEqual(resp.status_code, 200)
+            snap = client.get("/api/metrics").json()
+
+        routes = snap["http"]["routes"]
+        self.assertIn("GET /assets/*", routes)
+        self.assertNotIn("GET /assets/assets", routes)
+        self.assertEqual(routes["GET /assets/*"]["count"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

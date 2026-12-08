@@ -43,11 +43,19 @@ def _extract_content_length(headers: object) -> int | None:
 
 
 def _resolve_route_path(scope: Scope, raw_path: str) -> str:
-    """Reconstruct full templated path when FastAPI mounts sub-routers via _IncludedRouter."""
+    """Reconstruct full templated path for APIRoutes and collapse Mount prefixes."""
     route = scope.get("route")
     route_path = getattr(route, "path", None)
     if not isinstance(route_path, str) or not route_path:
+        # FastAPI 0.165 mounts (e.g., StaticFiles at /assets) set scope["root_path"]
+        # without setting scope["route"].
+        root_path = str(scope.get("root_path", "")).rstrip("/")
+        if root_path and (raw_path == root_path or raw_path.startswith(f"{root_path}/")):
+            return f"{root_path}/*"
         return raw_path
+    if getattr(route, "app", None) is not None and not hasattr(route, "endpoint"):
+        base = route_path.rstrip("/")
+        return f"{base}/*" if base else "/*"
     if ":path}" in route_path:
         return route_path
 

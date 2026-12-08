@@ -1,6 +1,7 @@
 .nearby-subheader {
   display: flex;
   flex: 0 0 auto;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -8,6 +9,7 @@
 }
 
 .nearby-caption {
+  min-width: 0;
   color: var(--text-muted);
   font-size: 13px;
   line-height: 1.35;

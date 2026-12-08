@@ -195,11 +195,9 @@ export function createMetricsReporter(
     fn: () => Promise<T>,
   ): Promise<T> {
     const t0 = performance.now();
-    try {
-      return await fn();
-    } finally {
-      logMetric(name, performance.now() - t0);
-    }
+    const result = await fn();
+    logMetric(name, performance.now() - t0);
+    return result;
   }
 
   return {
