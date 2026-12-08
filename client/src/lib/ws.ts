@@ -2,7 +2,12 @@
 // One shared connection per phone: 2s auto-reconnect, 10s/20s heartbeat,
 // an outbox that survives reloads, and offline sync on every reconnect.
 
-import { getAccessToken, getUsername } from "./storage";
+import {
+  getAccessToken,
+  getPendingMessages,
+  getUsername,
+  savePendingMessages,
+} from "./storage";
 
 const PING_AFTER_MS = 10_000; // quiet for 10s -> send a ping
 const DEAD_AFTER_MS = 20_000; // quiet for 20s -> connection is lost
@@ -131,12 +136,78 @@ function clearHeartbeat(): void {
   clearTimeout(deadTimer);
 }
 
+// ---------- 3. outbox: messages survive reloads and drops ----------
+export interface OutgoingFrame {
+  type: "send_message";
+  message_id: string;
+  recipient_username: string;
+  encryption_nonce: string;
+  ciphertext: string;
+  created_at: string;
+}
+
+const sentAt = new Map<string, number>(); // message_id -> performance.now() when sent
+
+// crypto.randomUUID() needs HTTPS, so build a v4 UUID from random bytes (works on plain LAN http)
+export function newMessageId(): string {
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+export function getPending(): OutgoingFrame[] {
+  const me = getUsername();
+  return me ? getPendingMessages<OutgoingFrame>(me) : [];
+}
+
+function setPending(list: OutgoingFrame[]): void {
+  const me = getUsername();
+  if (me) savePendingMessages(me, list);
+}
+
+// Save first, then send. If the socket is down it goes out on the next reconnect.
+export function sendEncryptedMessage(
+  recipient: string,
+  encrypted: { encryption_nonce: string; ciphertext: string },
+): OutgoingFrame {
+  const frame: OutgoingFrame = {
+    type: "send_message",
+    message_id: newMessageId(),
+    recipient_username: recipient,
+    encryption_nonce: encrypted.encryption_nonce,
+    ciphertext: encrypted.ciphertext,
+    created_at: new Date().toISOString(),
+  };
+  setPending([...getPending(), frame]);
+  if (isConnected()) sendFrame(frame);
+  return frame;
+}
+
+function sendFrame(frame: OutgoingFrame): void {
+  if (rawSend(frame)) sentAt.set(frame.message_id, performance.now());
+}
+
+function flushPending(): void {
+  getPending().forEach(sendFrame); // same message_id -> server ignores duplicates
+}
+
 function handleFrame(frame: ServerFrame): void {
   switch (frame.type) {
     case "authenticated":
       authenticated = true;
       emit({ type: "connection_changed", connected: true });
+      flushPending(); // send anything that was stuck while offline
       break;
+
+    case "message_stored": {
+      const id = String(frame.message_id);
+      setPending(getPending().filter((m) => m.message_id !== id));
+      const t = sentAt.get(id);
+      if (t !== undefined) metric("server_ack_ms", performance.now() - t);
+      break;
+    }
 
     case "pong":
       if (pingSentAt) metric("ws_ping_rtt_ms", performance.now() - pingSentAt);
