@@ -1,9 +1,13 @@
 import importlib.util
+import os
 import unittest
 from unittest.mock import MagicMock, patch
 
+os.environ.setdefault("JWT_SECRET_KEY", "test-jwt-secret-key-at-least-32-bytes")
+
 from fastapi import FastAPI, HTTPException
 
+from app.core.auth import create_access_token
 from app.routes import api_router
 from app.routes.users import get_current_user, list_users
 
@@ -35,7 +39,10 @@ class FakePool:
         target = args[0] if args else None
         for user in self._users:
             if user["username"] == target:
-                return {"public_key": user["public_key"]}
+                return {
+                    "username": user["username"],
+                    "public_key": user["public_key"],
+                }
         return None
 
 
@@ -120,8 +127,11 @@ class UserDirectoryTests(unittest.IsolatedAsyncioTestCase):
         test_app = FastAPI()
         test_app.include_router(api_router)
         fake_pool = FakePool(SEEDED_USERS)
+        alice_token = create_access_token("alice")
+        auth_headers = {"Authorization": f"Bearer {alice_token}"}
 
         with (
+            patch("app.core.auth.get_pool", return_value=fake_pool),
             patch("app.routes.users.get_pool", return_value=fake_pool),
             patch("app.routes.users.get_online_usernames", return_value={"bob"}),
         ):
@@ -133,7 +143,7 @@ class UserDirectoryTests(unittest.IsolatedAsyncioTestCase):
 
             auth_resp = client.get(
                 "/api/users",
-                headers={"Authorization": "Bearer alice"},
+                headers=auth_headers,
             )
             self.assertEqual(auth_resp.status_code, 200)
             self.assertEqual(
@@ -154,7 +164,10 @@ class UserDirectoryTests(unittest.IsolatedAsyncioTestCase):
                 ],
             )
 
-            pubkey_resp = client.get("/api/users/bob/public-key")
+            pubkey_resp = client.get(
+                "/api/users/bob/public-key",
+                headers=auth_headers,
+            )
             self.assertEqual(pubkey_resp.status_code, 200)
             self.assertEqual(
                 pubkey_resp.json(),

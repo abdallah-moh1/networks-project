@@ -3,6 +3,7 @@ import base64
 import contextlib
 import csv
 import json
+import os
 import socket
 import sys
 import tempfile
@@ -11,6 +12,8 @@ import time
 import unittest
 import warnings
 from pathlib import Path
+
+os.environ.setdefault("JWT_SECRET_KEY", "test-jwt-secret-key-at-least-32-bytes")
 
 _SERVER_DIR = Path(__file__).resolve().parents[1] / "server"
 if str(_SERVER_DIR) not in sys.path:

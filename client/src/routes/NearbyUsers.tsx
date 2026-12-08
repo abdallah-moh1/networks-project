@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { LogOut, RefreshCw, UserRound, Users } from "lucide-react";
-import { clearSharedKeys } from "../lib/crypto";
-import { measureAsync } from "../lib/metrics";
+import { apiFetch } from "../lib/api";
+import { getAccessToken, getUsername, logout } from "../lib/storage";
 import { wsEvents } from "../lib/wsEvents";
 import "./styles/chats.css";
 import "./styles/nearby-users.css";
@@ -77,9 +77,9 @@ function formatUserDisplayName(user: NearbyUser): string {
 
 export function NearbyUsers() {
   const navigate = useNavigate();
-  const accessToken = window.localStorage.getItem("access_token");
+  const accessToken = getAccessToken();
   const currentUsername =
-    window.localStorage.getItem("username") ??
+    getUsername() ??
     displayNameFromToken(accessToken);
 
   const [users, setUsers] = useState<NearbyUser[]>([]);
@@ -90,18 +90,14 @@ export function NearbyUsers() {
   const isFetchingRef = useRef(false);
 
   useEffect(() => {
-    if (!accessToken) return;
+    if (!getAccessToken()) return;
 
     const controller = new AbortController();
     isFetchingRef.current = true;
 
-    // TODO: Person 1: replace with apiFetch (and drop measureAsync since apiFetch already logs http_rtt_ms).
-    measureAsync("http_rtt_ms", () =>
-      fetch("/api/users", {
-        headers: { Authorization: `Bearer ${accessToken}` },
-        signal: controller.signal,
-      }),
-    )
+    apiFetch("/api/users", {
+      signal: controller.signal,
+    })
       .then(async (response) => {
         if (!response.ok) {
           if (response.status === 401) {
@@ -114,11 +110,13 @@ export function NearbyUsers() {
         return sortNearbyUsers(parseNearbyUsers(await response.json()));
       })
       .then((list) => {
+        if (controller.signal.aborted) return;
         knownUsernamesRef.current = new Set(list.map((user) => user.username));
         setUsers(list);
         setError(null);
       })
       .catch((reason: unknown) => {
+        if (controller.signal.aborted) return;
         if (reason instanceof DOMException && reason.name === "AbortError") {
           return;
         }
@@ -196,13 +194,8 @@ export function NearbyUsers() {
   }
 
   function logOut() {
-    // TODO: Person 1: call logout() from ../lib/storage once merged.
-    // Preserve private_key in localStorage so encrypted chat history stays readable.
-    window.localStorage.removeItem("access_token");
-    window.localStorage.removeItem("refresh_token");
-    window.localStorage.removeItem("username");
-    clearSharedKeys();
-    navigate("/login");
+    logout();
+    navigate("/login", { replace: true });
   }
 
   const onlineCount = users.filter((user) => user.is_online).length;
