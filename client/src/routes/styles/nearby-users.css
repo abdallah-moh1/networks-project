@@ -1,0 +1,192 @@
+.nearby-subheader {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 24px 8px;
+}
+
+.nearby-caption {
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.nearby-subheader-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.nearby-online-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  color: var(--online);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  background: rgba(72, 213, 151, 0.12);
+  border: 1px solid rgba(72, 213, 151, 0.28);
+  border-radius: 999px;
+}
+
+.nearby-pill-dot {
+  width: 7px;
+  height: 7px;
+  background: var(--online);
+  border-radius: 50%;
+}
+
+.nearby-refresh-btn {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  color: var(--text-muted);
+  background: transparent;
+  border: 1px solid #303030;
+  border-radius: 8px;
+  cursor: pointer;
+  transition:
+    color 150ms ease,
+    background-color 150ms ease;
+}
+
+.nearby-refresh-btn:hover,
+.nearby-refresh-btn:focus-visible {
+  color: var(--text);
+  background: var(--surface);
+}
+
+.nearby-refresh-btn:focus-visible,
+.nearby-chat-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.nearby-user-row {
+  display: flex;
+  width: 100%;
+  min-height: 76px;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 24px;
+  transition: background-color 150ms ease;
+}
+
+.nearby-user-row:hover {
+  background: #1b1b1b;
+}
+
+.nearby-avatar-wrap {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+}
+
+.nearby-status-dot {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 11px;
+  height: 11px;
+  border: 2px solid #121212;
+  border-radius: 50%;
+}
+
+.nearby-status-dot.is-online {
+  background: var(--online);
+}
+
+.nearby-status-dot.is-offline {
+  background: #666666;
+}
+
+.nearby-user-copy {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.nearby-user-name-line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.nearby-user-name {
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nearby-user-handle {
+  flex: 0 1 auto;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nearby-user-status {
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.2;
+}
+
+.nearby-user-status.is-online {
+  color: var(--online);
+}
+
+.nearby-chat-button {
+  flex: 0 0 auto;
+  min-width: 72px;
+  min-height: 40px;
+  padding: 0 16px;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  background: var(--accent);
+  border: 0;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: filter 150ms ease;
+}
+
+.nearby-chat-button:hover {
+  filter: brightness(1.08);
+}
+
+@media (max-width: 380px) {
+  .nearby-subheader {
+    padding-right: 20px;
+    padding-left: 20px;
+  }
+
+  .nearby-user-row {
+    gap: 12px;
+    padding-right: 20px;
+    padding-left: 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nearby-refresh-btn,
+  .nearby-user-row,
+  .nearby-chat-button {
+    transition: none;
+  }
+}
