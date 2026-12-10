@@ -1,6 +1,8 @@
 import { clearSharedKeys } from "./crypto";
 
 export interface AuthTokens {
+  first_name?: string;
+  last_name?: string;
   access_token: string;
   refresh_token: string;
 }
@@ -33,7 +35,9 @@ export function saveSession(
   clearSharedKeys();
 
   localStorage.setItem("username", username);
-  setTokens(tokens);
+localStorage.setItem("first_name", tokens.first_name ?? "");
+localStorage.setItem("last_name", tokens.last_name ?? "");
+setTokens(tokens);
 
   const privateKey = localStorage.getItem(
     `private_key:${username}`
@@ -44,6 +48,13 @@ export function saveSession(
   } else {
     localStorage.removeItem("private_key");
   }
+}
+
+export function getFullName(): string {
+  const firstName = localStorage.getItem("first_name") ?? "";
+  const lastName = localStorage.getItem("last_name") ?? "";
+
+  return `${firstName} ${lastName}`.trim() || getUsername() || "";
 }
 
 export function savePrivateKey(
@@ -97,6 +108,8 @@ export function savePendingMessages<T>(
 
 export function clearSession(): void {
   localStorage.removeItem("username");
+  localStorage.removeItem("first_name");
+  localStorage.removeItem("last_name");
   localStorage.removeItem("access_token");
   localStorage.removeItem("refresh_token");
   localStorage.removeItem("private_key");

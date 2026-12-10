@@ -10,8 +10,7 @@ import {
   savePendingMessages,
 } from "./storage";
 
-const PING_AFTER_MS = 10_000; // quiet for 10s -> send a ping
-const DEAD_AFTER_MS = 20_000; // quiet for 20s -> connection is lost
+
 const RECONNECT_MS = 2_000; // wait 2s between reconnect attempts
 
 // ---------- event bus: pages subscribe to server frames ----------
@@ -78,18 +77,19 @@ export function connect(): void {
   clearTimeout(reconnectTimer);
   authenticated = false;
 
-  const proto = location.protocol === "https:" ? "wss:" : "ws:";
-  const ws = new WebSocket(
-    `${proto}//${location.host}/api/ws?username=${encodeURIComponent(username)}`,
-  );
+  const token = getAccessToken();
+if (!token) return;
+
+const proto = location.protocol === "https:" ? "wss:" : "ws:";
+const ws = new WebSocket(
+  `${proto}//${location.host}/api/ws?token=${encodeURIComponent(token)}`,
+);
   socket = ws;
   socketUser = username;
 
   ws.onopen = () => {
-    resetHeartbeat();
-    // The server must see this within 5s of connecting.
-    rawSend({ type: "authenticate", access_token: getAccessToken() });
-  };
+  resetHeartbeat();
+};
 
   ws.onmessage = (event) => {
     if (ws !== socket) return; // frame from an old, replaced socket
@@ -115,8 +115,29 @@ export function connect(): void {
 
 function scheduleReconnect(): void {
   if (stopped) return;
-  clearTimeout(reconnectTimer); // only ever one reconnect timer
-  reconnectTimer = setTimeout(connect, RECONNECT_MS);
+
+  clearTimeout(reconnectTimer);
+
+  reconnectTimer = setTimeout(async () => {
+    if (stopped || !getUsername()) return;
+
+    const username = getUsername();
+
+    try {
+      await refreshAccessToken();
+
+      if (!stopped && getUsername() === username) {
+        connect();
+      }
+    } catch {
+      if (!getAccessToken()) {
+        disconnect();
+        window.location.replace("/login");
+      } else if (!stopped && getUsername() === username) {
+        scheduleReconnect();
+      }
+    }
+  }, RECONNECT_MS);
 }
 
 // Called on logout: close and stay closed.
@@ -135,15 +156,7 @@ let pingSentAt = 0;
 
 function resetHeartbeat(): void {
   clearHeartbeat();
-  pingTimer = setTimeout(() => {
-    pingSentAt = performance.now();
-    rawSend({ type: "ping" });
-  }, PING_AFTER_MS);
-  deadTimer = setTimeout(() => {
-    socket?.close(); // nothing heard for 20s -> treat as lost; onclose reconnects
-  }, DEAD_AFTER_MS);
 }
-
 function clearHeartbeat(): void {
   clearTimeout(pingTimer);
   clearTimeout(deadTimer);

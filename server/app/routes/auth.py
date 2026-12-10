@@ -101,7 +101,11 @@ async def signup(body: SignupRequest):
             detail="username_already_exists",
         )
 
-    return generate_tokens(body.username)
+    return {
+    **generate_tokens(body.username),
+    "first_name": body.first_name,
+    "last_name": body.last_name,
+}
 
 
 # 2. LOGIN
@@ -110,7 +114,7 @@ async def login(body: LoginRequest):
 
     user = await get_pool().fetchrow(
         """
-        SELECT username, password_hash
+        SELECT username, password_hash, first_name, last_name
         FROM users
         WHERE username = $1
         """,
@@ -135,7 +139,11 @@ async def login(body: LoginRequest):
             detail="invalid_credentials",
         )
 
-    return generate_tokens(user["username"])
+    return {
+    **generate_tokens(user["username"]),
+    "first_name": user["first_name"],
+    "last_name": user["last_name"],
+}
 
 
 # 3. REFRESH ACCESS TOKEN

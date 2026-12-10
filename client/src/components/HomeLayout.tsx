@@ -1,6 +1,6 @@
 import { LogOut, MessagesSquare, Users } from "lucide-react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
-import { getUsername, logout } from "../lib/storage";
+import { getFullName, logout } from "../lib/storage";
 import { disconnect } from "../lib/ws";
 import { Avatar } from "./Avatar";
 import "../styles/home.css";
@@ -27,7 +27,7 @@ export function HomeLayout() {
         <header className="chats-header">
           <div className="chats-profile">
             <Avatar large />
-            <h1>{getUsername()}</h1>
+            <h1>{getFullName()}</h1>
           </div>
           <button className="chats-icon-button" type="button" onClick={signOut} aria-label="Log out" title="Log out">
             <LogOut size={20} strokeWidth={1.6} aria-hidden="true" />
