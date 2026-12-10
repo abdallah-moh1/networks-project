@@ -1,3 +1,4 @@
+
 import { memo, useRef } from "react";
 import { Link } from "react-router-dom";
 import { Avatar } from "../components/Avatar";
@@ -8,17 +9,25 @@ import { formatChatTime } from "../lib/time";
 
 interface Conversation {
   username: string;
+  first_name?: string | null;
+  last_name?: string | null;
+  is_online?: boolean;
   unread_count: number;
   last_message_at: string | null;
 }
 
 const ConversationRow = memo(function ConversationRow({ chat }: { chat: Conversation }) {
   const unread = chat.unread_count;
+
+  const fullName =
+    `${chat.first_name ?? ""} ${chat.last_name ?? ""}`.trim() ||
+    chat.username;
+
   return (
     <Link className="conversation-row" to={`/chats/${encodeURIComponent(chat.username)}`}>
       <Avatar />
       <span className="conversation-copy">
-        <span className="conversation-name">{chat.username}</span>
+        <span className="conversation-name">{fullName}</span>
       </span>
       <span className="conversation-meta">
         <time className="conversation-time">{formatChatTime(chat.last_message_at)}</time>
@@ -42,11 +51,26 @@ export default function Chats() {
     if (f.replay || counted.current.has(id)) return;
     counted.current.add(id);
     const from = String(f.sender_username);
+
+    const existingChat = chats?.find((c) => c.username === from);
+
     setData((list) => {
       const old = list?.find((c) => c.username === from);
-      const updated = { username: from, unread_count: (old?.unread_count ?? 0) + 1, last_message_at: String(f.created_at) };
+
+      const updated: Conversation = {
+        ...old,
+        username: from,
+        unread_count: (old?.unread_count ?? 0) + 1,
+        last_message_at: String(f.created_at),
+      };
+
       return [updated, ...(list ?? []).filter((c) => c.username !== from)];
     });
+
+    // Fetch profile information for a newly created conversation.
+    if (!existingChat) {
+      reload();
+    }
   });
 
   return (
