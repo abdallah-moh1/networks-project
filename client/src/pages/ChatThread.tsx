@@ -61,11 +61,46 @@ export default function ChatThread() {
 
 function Thread({ partner }: { partner: string }) {
   const me = getUsername() ?? "";
+  const [partnerName, setPartnerName] = useState(partner);
   const [key, setKey] = useState<Uint8Array | null>(null);
   const [byId, setById] = useState(new Map<string, Message>());
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const bottomRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+  let cancelled = false;
+
+  async function loadPartnerName() {
+    try {
+      const res = await apiFetch("/api/users");
+
+      if (!res.ok) return;
+
+      const users: {
+        username: string;
+        first_name: string;
+        last_name: string;
+      }[] = await res.json();
+
+      const user = users.find((u) => u.username === partner);
+
+      if (user && !cancelled) {
+        setPartnerName(
+          `${user.first_name ?? ""} ${user.last_name ?? ""}`.trim() ||
+          partner
+        );
+      }
+    } catch {
+      // Keep the username if profile information is unavailable.
+    }
+  }
+
+  void loadPartnerName();
+
+  return () => {
+    cancelled = true;
+  };
+}, [partner]);
 
   // Add/update messages, never downgrading a status (e.g. seen -> delivered).
   function upsert(list: Message[]) {
@@ -183,7 +218,7 @@ function Thread({ partner }: { partner: string }) {
           <ChevronLeft size={24} strokeWidth={1.75} />
         </Link>
         <Avatar large />
-        <h1>{partner}</h1>
+       <h1>{partnerName}</h1>
       </header>
 
       <section className="thread-messages" aria-live="polite">
