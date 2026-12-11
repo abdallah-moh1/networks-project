@@ -1,0 +1,793 @@
+{
+  "label": "lan-scalability",
+  "host": "http://172.16.0.2:8000",
+  "auth_mode": "token",
+  "generated_at": "2026-12-11T17:26:08.263936+00:00",
+  "config": {
+    "tiers": [
+      2,
+      10,
+      25,
+      50
+    ],
+    "messages_per_client": 20,
+    "payload_bytes": 128,
+    "wire_ciphertext_bytes": 144,
+    "http_samples_per_tier": 20,
+    "send_interval_ms": 0.0
+  },
+  "tiers": [
+    {
+      "clients": 2,
+      "messages_per_client": 20,
+      "expected_messages": 40,
+      "payload_bytes": 128,
+      "duration_sec": 0.2721,
+      "sent_messages": 40,
+      "stored_acks": 40,
+      "received_messages": 40,
+      "delivered_acks": 40,
+      "duplicate_messages": 0,
+      "errors": 0,
+      "error_samples": [],
+      "message_loss": 0,
+      "achieved_msgs_per_sec": 147.007,
+      "achieved_bytes_per_sec": 58802.624,
+      "client_latencies_ms": {
+        "server_ack_ms": {
+          "count": 40,
+          "avg": 77.993,
+          "p50": 75.781,
+          "p95": 144.88,
+          "min": 9.582,
+          "max": 160.013
+        },
+        "delivery_ack_ms": {
+          "count": 40,
+          "avg": 210.608,
+          "p50": 209.559,
+          "p95": 255.478,
+          "min": 153.591,
+          "max": 262.163
+        },
+        "http_rtt_ms": {
+          "count": 20,
+          "avg": 9.562,
+          "p50": 10.303,
+          "p95": 11.469,
+          "min": 2.54,
+          "max": 11.659
+        }
+      },
+      "server_snapshot": {
+        "window_size": 1000,
+        "throughput_window_sec": 10.0,
+        "uptime_sec": 2.109,
+        "timestamp": "2026-12-11T17:25:59.458735+00:00",
+        "connections": {
+          "active": 2,
+          "peak": 2
+        },
+        "throughput": {
+          "msgs_in_per_sec": 37.933,
+          "msgs_out_per_sec": 58.321,
+          "total_msgs_per_sec": 96.254,
+          "bytes_in_per_sec": 9084.874,
+          "bytes_out_per_sec": 10571.835,
+          "total_bytes_per_sec": 19656.709,
+          "ws_messages_in_total": 80,
+          "ws_messages_out_total": 123,
+          "ws_bytes_in_total": 19160,
+          "ws_bytes_out_total": 22296
+        },
+        "server_latencies_ms": {
+          "ws_send_ms": {
+            "count": 123,
+            "total_count": 123,
+            "avg": 0.301,
+            "p50": 0.271,
+            "p95": 0.527,
+            "min": 0.109,
+            "max": 0.737
+          },
+          "db_handle_ms": {
+            "count": 80,
+            "total_count": 80,
+            "avg": 5.645,
+            "p50": 5.227,
+            "p95": 7.761,
+            "min": 3.262,
+            "max": 24.939
+          },
+          "http_request_ms": {
+            "count": 20,
+            "total_count": 20,
+            "avg": 1.544,
+            "p50": 1.684,
+            "p95": 1.822,
+            "min": 0.565,
+            "max": 1.877
+          }
+        },
+        "client_latencies_ms": {
+          "http_rtt_ms": {
+            "count": 0,
+            "total_count": 0,
+            "avg": 0.0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "server_ack_ms": {
+            "count": 0,
+            "total_count": 0,
+            "avg": 0.0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "delivery_ack_ms": {
+            "count": 0,
+            "total_count": 0,
+            "avg": 0.0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "ws_ping_rtt_ms": {
+            "count": 0,
+            "total_count": 0,
+            "avg": 0.0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "encrypt_ms": {
+            "count": 0,
+            "total_count": 0,
+            "avg": 0.0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "decrypt_ms": {
+            "count": 0,
+            "total_count": 0,
+            "avg": 0.0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          }
+        },
+        "payload_bytes": {
+          "plaintext_bytes": {
+            "count": 0,
+            "total_count": 0,
+            "avg": 0.0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "ciphertext_bytes": {
+            "count": 0,
+            "total_count": 0,
+            "avg": 0.0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          }
+        },
+        "http": {
+          "requests_total": 20,
+          "bytes_out_total": 300,
+          "status_counts": {
+            "200": 20
+          },
+          "routes": {
+            "GET /api/health": {
+              "count": 20,
+              "errors": 0,
+              "bytes_out_total": 300,
+              "latency_ms": {
+                "count": 20,
+                "total_count": 20,
+                "avg": 1.544,
+                "p50": 1.684,
+                "p95": 1.822,
+                "min": 0.565,
+                "max": 1.877
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "clients": 10,
+      "messages_per_client": 20,
+      "expected_messages": 200,
+      "payload_bytes": 128,
+      "duration_sec": 0.8124,
+      "sent_messages": 200,
+      "stored_acks": 200,
+      "received_messages": 200,
+      "delivered_acks": 200,
+      "duplicate_messages": 0,
+      "errors": 0,
+      "error_samples": [],
+      "message_loss": 0,
+      "achieved_msgs_per_sec": 246.191,
+      "achieved_bytes_per_sec": 98500.896,
+      "client_latencies_ms": {
+        "server_ack_ms": {
+          "count": 200,
+          "avg": 241.495,
+          "p50": 235.64,
+          "p95": 445.479,
+          "min": 13.578,
+          "max": 480.234
+        },
+        "delivery_ack_ms": {
+          "count": 200,
+          "avg": 630.75,
+          "p50": 634.575,
+          "p95": 766.019,
+          "min": 460.895,
+          "max": 794.529
+        },
+        "http_rtt_ms": {
+          "count": 20,
+          "avg": 12.749,
+          "p50": 13.013,
+          "p95": 14.899,
+          "min": 9.515,
+          "max": 14.904
+        }
+      },
+      "server_snapshot": {
+        "window_size": 1000,
+        "throughput_window_sec": 10.0,
+        "uptime_sec": 1.375,
+        "timestamp": "2026-12-11T17:26:00.900899+00:00",
+        "connections": {
+          "active": 10,
+          "peak": 10
+        },
+        "throughput": {
+          "msgs_in_per_sec": 290.909,
+          "msgs_out_per_sec": 476.364,
+          "total_msgs_per_sec": 767.273,
+          "bytes_in_per_sec": 69687.273,
+          "bytes_out_per_sec": 83567.273,
+          "total_bytes_per_sec": 153254.545,
+          "ws_messages_in_total": 400,
+          "ws_messages_out_total": 655,
+          "ws_bytes_in_total": 95820,
+          "ws_bytes_out_total": 114905
+        },
+        "server_latencies_ms": {
+          "ws_send_ms": {
+            "count": 655,
+            "total_count": 655,
+            "avg": 0.217,
+            "p50": 0.217,
+            "p95": 0.325,
+            "min": 0.064,
+            "max": 0.703
+          },
+          "db_handle_ms": {
+            "count": 400,
+            "total_count": 400,
+            "avg": 18.125,
+            "p50": 16.79,
+            "p95": 25.438,
+            "min": 5.62,
+            "max": 49.048
+          },
+          "http_request_ms": {
+            "count": 20,
+            "total_count": 20,
+            "avg": 2.163,
+            "p50": 2.137,
+            "p95": 2.95,
+            "min": 1.634,
+            "max": 2.996
+          }
+        },
+        "client_latencies_ms": {
+          "http_rtt_ms": {
+            "count": 0,
+            "total_count": 0,
+            "avg": 0.0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "server_ack_ms": {
+            "count": 0,
+            "total_count": 0,
+            "avg": 0.0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "delivery_ack_ms": {
+            "count": 0,
+            "total_count": 0,
+            "avg": 0.0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "ws_ping_rtt_ms": {
+            "count": 0,
+            "total_count": 0,
+            "avg": 0.0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "encrypt_ms": {
+            "count": 0,
+            "total_count": 0,
+            "avg": 0.0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "decrypt_ms": {
+            "count": 0,
+            "total_count": 0,
+            "avg": 0.0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          }
+        },
+        "payload_bytes": {
+          "plaintext_bytes": {
+            "count": 0,
+            "total_count": 0,
+            "avg": 0.0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "ciphertext_bytes": {
+            "count": 0,
+            "total_count": 0,
+            "avg": 0.0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          }
+        },
+        "http": {
+          "requests_total": 20,
+          "bytes_out_total": 300,
+          "status_counts": {
+            "200": 20
+          },
+          "routes": {
+            "GET /api/health": {
+              "count": 20,
+              "errors": 0,
+              "bytes_out_total": 300,
+              "latency_ms": {
+                "count": 20,
+                "total_count": 20,
+                "avg": 2.163,
+                "p50": 2.137,
+                "p95": 2.95,
+                "min": 1.634,
+                "max": 2.996
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "clients": 25,
+      "messages_per_client": 20,
+      "expected_messages": 500,
+      "payload_bytes": 128,
+      "duration_sec": 2.118,
+      "sent_messages": 500,
+      "stored_acks": 500,
+      "received_messages": 500,
+      "delivered_acks": 500,
+      "duplicate_messages": 0,
+      "errors": 0,
+      "error_samples": [],
+      "message_loss": 0,
+      "achieved_msgs_per_sec": 236.076,
+      "achieved_bytes_per_sec": 94581.578,
+      "client_latencies_ms": {
+        "server_ack_ms": {
+          "count": 500,
+          "avg": 564.494,
+          "p50": 549.153,
+          "p95": 1132.919,
+          "min": 18.201,
+          "max": 1442.575
+        },
+        "delivery_ack_ms": {
+          "count": 500,
+          "avg": 1675.211,
+          "p50": 1712.107,
+          "p95": 2038.57,
+          "min": 1029.932,
+          "max": 2108.601
+        },
+        "http_rtt_ms": {
+          "count": 20,
+          "avg": 13.168,
+          "p50": 12.916,
+          "p95": 14.159,
+          "min": 11.812,
+          "max": 14.668
+        }
+      },
+      "server_snapshot": {
+        "window_size": 1000,
+        "throughput_window_sec": 10.0,
+        "uptime_sec": 2.578,
+        "timestamp": "2026-12-11T17:26:03.554768+00:00",
+        "connections": {
+          "active": 25,
+          "peak": 25
+        },
+        "throughput": {
+          "msgs_in_per_sec": 387.898,
+          "msgs_out_per_sec": 707.913,
+          "total_msgs_per_sec": 1095.811,
+          "bytes_in_per_sec": 93025.601,
+          "bytes_out_per_sec": 117854.926,
+          "total_bytes_per_sec": 210880.528,
+          "ws_messages_in_total": 1000,
+          "ws_messages_out_total": 1825,
+          "ws_bytes_in_total": 239820,
+          "ws_bytes_out_total": 303830
+        },
+        "server_latencies_ms": {
+          "ws_send_ms": {
+            "count": 1000,
+            "total_count": 1825,
+            "avg": 0.262,
+            "p50": 0.247,
+            "p95": 0.423,
+            "min": 0.081,
+            "max": 1.234
+          },
+          "db_handle_ms": {
+            "count": 1000,
+            "total_count": 1000,
+            "avg": 48.4,
+            "p50": 48.195,
+            "p95": 102.163,
+            "min": 2.766,
+            "max": 275.738
+          },
+          "http_request_ms": {
+            "count": 20,
+            "total_count": 20,
+            "avg": 2.25,
+            "p50": 2.119,
+            "p95": 2.58,
+            "min": 1.892,
+            "max": 4.479
+          }
+        },
+        "client_latencies_ms": {
+          "http_rtt_ms": {
+            "count": 0,
+            "total_count": 0,
+            "avg": 0.0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "server_ack_ms": {
+            "count": 0,
+            "total_count": 0,
+            "avg": 0.0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "delivery_ack_ms": {
+            "count": 0,
+            "total_count": 0,
+            "avg": 0.0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "ws_ping_rtt_ms": {
+            "count": 0,
+            "total_count": 0,
+            "avg": 0.0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "encrypt_ms": {
+            "count": 0,
+            "total_count": 0,
+            "avg": 0.0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "decrypt_ms": {
+            "count": 0,
+            "total_count": 0,
+            "avg": 0.0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          }
+        },
+        "payload_bytes": {
+          "plaintext_bytes": {
+            "count": 0,
+            "total_count": 0,
+            "avg": 0.0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "ciphertext_bytes": {
+            "count": 0,
+            "total_count": 0,
+            "avg": 0.0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          }
+        },
+        "http": {
+          "requests_total": 20,
+          "bytes_out_total": 300,
+          "status_counts": {
+            "200": 20
+          },
+          "routes": {
+            "GET /api/health": {
+              "count": 20,
+              "errors": 0,
+              "bytes_out_total": 300,
+              "latency_ms": {
+                "count": 20,
+                "total_count": 20,
+                "avg": 2.25,
+                "p50": 2.119,
+                "p95": 2.58,
+                "min": 1.892,
+                "max": 4.479
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "clients": 50,
+      "messages_per_client": 20,
+      "expected_messages": 1000,
+      "payload_bytes": 128,
+      "duration_sec": 4.1475,
+      "sent_messages": 1000,
+      "stored_acks": 1000,
+      "received_messages": 1000,
+      "delivered_acks": 1000,
+      "duplicate_messages": 0,
+      "errors": 0,
+      "error_samples": [],
+      "message_loss": 0,
+      "achieved_msgs_per_sec": 241.11,
+      "achieved_bytes_per_sec": 96641.884,
+      "client_latencies_ms": {
+        "server_ack_ms": {
+          "count": 1000,
+          "avg": 1175.479,
+          "p50": 1112.341,
+          "p95": 2407.243,
+          "min": 42.938,
+          "max": 3063.9
+        },
+        "delivery_ack_ms": {
+          "count": 1000,
+          "avg": 3151.187,
+          "p50": 3203.065,
+          "p95": 3978.703,
+          "min": 1626.813,
+          "max": 4118.536
+        },
+        "http_rtt_ms": {
+          "count": 20,
+          "avg": 11.621,
+          "p50": 11.094,
+          "p95": 15.696,
+          "min": 8.319,
+          "max": 16.694
+        }
+      },
+      "server_snapshot": {
+        "window_size": 1000,
+        "throughput_window_sec": 10.0,
+        "uptime_sec": 4.563,
+        "timestamp": "2026-12-11T17:26:08.223980+00:00",
+        "connections": {
+          "active": 50,
+          "peak": 50
+        },
+        "throughput": {
+          "msgs_in_per_sec": 438.308,
+          "msgs_out_per_sec": 936.884,
+          "total_msgs_per_sec": 1375.192,
+          "bytes_in_per_sec": 105154.504,
+          "bytes_out_per_sec": 145124.918,
+          "total_bytes_per_sec": 250279.421,
+          "ws_messages_in_total": 2000,
+          "ws_messages_out_total": 4275,
+          "ws_bytes_in_total": 479820,
+          "ws_bytes_out_total": 662205
+        },
+        "server_latencies_ms": {
+          "ws_send_ms": {
+            "count": 1000,
+            "total_count": 4275,
+            "avg": 0.28,
+            "p50": 0.257,
+            "p95": 0.461,
+            "min": 0.042,
+            "max": 1.056
+          },
+          "db_handle_ms": {
+            "count": 1000,
+            "total_count": 2000,
+            "avg": 81.421,
+            "p50": 66.768,
+            "p95": 235.651,
+            "min": 0.988,
+            "max": 580.158
+          },
+          "http_request_ms": {
+            "count": 20,
+            "total_count": 20,
+            "avg": 1.935,
+            "p50": 1.986,
+            "p95": 2.769,
+            "min": 1.296,
+            "max": 3.366
+          }
+        },
+        "client_latencies_ms": {
+          "http_rtt_ms": {
+            "count": 0,
+            "total_count": 0,
+            "avg": 0.0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "server_ack_ms": {
+            "count": 0,
+            "total_count": 0,
+            "avg": 0.0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "delivery_ack_ms": {
+            "count": 0,
+            "total_count": 0,
+            "avg": 0.0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "ws_ping_rtt_ms": {
+            "count": 0,
+            "total_count": 0,
+            "avg": 0.0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "encrypt_ms": {
+            "count": 0,
+            "total_count": 0,
+            "avg": 0.0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "decrypt_ms": {
+            "count": 0,
+            "total_count": 0,
+            "avg": 0.0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          }
+        },
+        "payload_bytes": {
+          "plaintext_bytes": {
+            "count": 0,
+            "total_count": 0,
+            "avg": 0.0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "ciphertext_bytes": {
+            "count": 0,
+            "total_count": 0,
+            "avg": 0.0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          }
+        },
+        "http": {
+          "requests_total": 20,
+          "bytes_out_total": 300,
+          "status_counts": {
+            "200": 20
+          },
+          "routes": {
+            "GET /api/health": {
+              "count": 20,
+              "errors": 0,
+              "bytes_out_total": 300,
+              "latency_ms": {
+                "count": 20,
+                "total_count": 20,
+                "avg": 1.935,
+                "p50": 1.986,
+                "p95": 2.769,
+                "min": 1.296,
+                "max": 3.366
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

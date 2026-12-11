@@ -152,7 +152,7 @@ export default function Metrics() {
       {error && snapshot && (
         <div className="metrics-banner is-warning" role="alert">
           <span>
-            {error} Showing last valid snapshot — retrying every {POLL_MS / 1000}s.
+            {error} Showing last valid snapshot; retrying every {POLL_MS / 1000}s.
           </span>
         </div>
       )}

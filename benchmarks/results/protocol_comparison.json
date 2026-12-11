@@ -1,0 +1,253 @@
+{
+  "host": "http://172.16.0.2:8000",
+  "samples": 50,
+  "http_rest": {
+    "get_health_ms": {
+      "count": 50,
+      "avg": 10.308,
+      "p50": 7.366,
+      "p95": 17.105,
+      "min": 6.431,
+      "max": 17.656
+    },
+    "get_users_directory_ms": {
+      "count": 50,
+      "avg": 21.52,
+      "p50": 21.438,
+      "p95": 24.515,
+      "min": 18.027,
+      "max": 28.563
+    },
+    "users_directory_count": 49,
+    "get_chat_history_ms": {
+      "count": 50,
+      "avg": 30.512,
+      "p50": 29.602,
+      "p95": 36.8,
+      "min": 22.523,
+      "max": 45.297
+    },
+    "history_message_count": 100,
+    "history_response_bytes": 48201,
+    "post_auth_refresh_ms": {
+      "count": 50,
+      "avg": 18.067,
+      "p50": 18.226,
+      "p95": 21.32,
+      "min": 12.821,
+      "max": 24.412
+    }
+  },
+  "websocket": {
+    "send_to_server_ack_ms": {
+      "count": 50,
+      "avg": 5.66,
+      "p50": 5.466,
+      "p95": 7.086,
+      "min": 4.41,
+      "max": 7.493
+    },
+    "send_to_delivery_ack_ms": {
+      "count": 50,
+      "avg": 10.635,
+      "p50": 10.383,
+      "p95": 12.688,
+      "min": 8.6,
+      "max": 13.802
+    },
+    "avg_wire_frame_bytes": 400
+  },
+  "server_snapshot": {
+    "window_size": 1000,
+    "throughput_window_sec": 10.0,
+    "uptime_sec": 4.75,
+    "timestamp": "2026-12-11T17:26:13.226819+00:00",
+    "connections": {
+      "active": 0,
+      "peak": 2
+    },
+    "throughput": {
+      "msgs_in_per_sec": 21.895,
+      "msgs_out_per_sec": 33.684,
+      "total_msgs_per_sec": 55.579,
+      "bytes_in_per_sec": 5243.789,
+      "bytes_out_per_sec": 6105.895,
+      "total_bytes_per_sec": 11349.684,
+      "ws_messages_in_total": 104,
+      "ws_messages_out_total": 160,
+      "ws_bytes_in_total": 24908,
+      "ws_bytes_out_total": 29003
+    },
+    "server_latencies_ms": {
+      "ws_send_ms": {
+        "count": 160,
+        "total_count": 160,
+        "avg": 0.278,
+        "p50": 0.275,
+        "p95": 0.342,
+        "min": 0.101,
+        "max": 0.465
+      },
+      "db_handle_ms": {
+        "count": 104,
+        "total_count": 104,
+        "avg": 3.751,
+        "p50": 3.613,
+        "p95": 5.441,
+        "min": 2.401,
+        "max": 6.528
+      },
+      "http_request_ms": {
+        "count": 204,
+        "total_count": 204,
+        "avg": 7.656,
+        "p50": 6.349,
+        "p95": 18.334,
+        "min": 0.599,
+        "max": 26.626
+      }
+    },
+    "client_latencies_ms": {
+      "http_rtt_ms": {
+        "count": 0,
+        "total_count": 0,
+        "avg": 0.0,
+        "p50": 0.0,
+        "p95": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "server_ack_ms": {
+        "count": 0,
+        "total_count": 0,
+        "avg": 0.0,
+        "p50": 0.0,
+        "p95": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "delivery_ack_ms": {
+        "count": 0,
+        "total_count": 0,
+        "avg": 0.0,
+        "p50": 0.0,
+        "p95": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "ws_ping_rtt_ms": {
+        "count": 0,
+        "total_count": 0,
+        "avg": 0.0,
+        "p50": 0.0,
+        "p95": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "encrypt_ms": {
+        "count": 0,
+        "total_count": 0,
+        "avg": 0.0,
+        "p50": 0.0,
+        "p95": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "decrypt_ms": {
+        "count": 0,
+        "total_count": 0,
+        "avg": 0.0,
+        "p50": 0.0,
+        "p95": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      }
+    },
+    "payload_bytes": {
+      "plaintext_bytes": {
+        "count": 0,
+        "total_count": 0,
+        "avg": 0.0,
+        "p50": 0.0,
+        "p95": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "ciphertext_bytes": {
+        "count": 0,
+        "total_count": 0,
+        "avg": 0.0,
+        "p50": 0.0,
+        "p95": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      }
+    },
+    "http": {
+      "requests_total": 204,
+      "bytes_out_total": 2665558,
+      "status_counts": {
+        "200": 204
+      },
+      "routes": {
+        "GET /api/health": {
+          "count": 52,
+          "errors": 0,
+          "bytes_out_total": 780,
+          "latency_ms": {
+            "count": 52,
+            "total_count": 52,
+            "avg": 1.429,
+            "p50": 1.109,
+            "p95": 2.273,
+            "min": 0.599,
+            "max": 2.946
+          }
+        },
+        "GET /api/users": {
+          "count": 52,
+          "errors": 0,
+          "bytes_out_total": 243828,
+          "latency_ms": {
+            "count": 52,
+            "total_count": 52,
+            "avg": 6.982,
+            "p50": 6.975,
+            "p95": 8.066,
+            "min": 3.467,
+            "max": 9.269
+          }
+        },
+        "GET /api/chats/{username}/history": {
+          "count": 50,
+          "errors": 0,
+          "bytes_out_total": 2410050,
+          "latency_ms": {
+            "count": 50,
+            "total_count": 50,
+            "avg": 16.968,
+            "p50": 16.695,
+            "p95": 21.438,
+            "min": 11.595,
+            "max": 26.626
+          }
+        },
+        "POST /api/auth/refresh": {
+          "count": 50,
+          "errors": 0,
+          "bytes_out_total": 10900,
+          "latency_ms": {
+            "count": 50,
+            "total_count": 50,
+            "avg": 5.521,
+            "p50": 5.406,
+            "p95": 6.619,
+            "min": 3.668,
+            "max": 10.269
+          }
+        }
+      }
+    }
+  },
+  "postgres_version": "PostgreSQL 16.2 on x86_64-pc-mingw64, compiled by gcc.exe (x86_64-posix-seh-rev2, Built by MinGW-W64 project) 12.2.0, 64-bit"
+}
