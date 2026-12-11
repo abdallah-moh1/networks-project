@@ -20,7 +20,8 @@ if str(_SERVER_DIR) not in sys.path:
     sys.path.insert(0, str(_SERVER_DIR))
 
 import uvicorn
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
+from pydantic import BaseModel
 
 from benchmarks.generate_charts import generate_all_charts, load_report
 from benchmarks.load_test import (
@@ -45,6 +46,7 @@ def _find_free_port() -> int:
 
 def _build_loopback_server(*, reject_user: str | None = None, error_all_sends: bool = False):
     """Minimal in-memory FastAPI + WebSocket relay using real MetricsCollector."""
+    from app.core.auth import create_access_token, decode_access_token
     from app.managers import CommunicationManager, connection_manager
     from app.metrics import estimate_json_bytes, metrics_collector, record_db_handle, record_ws_frame_in
     from app.middlewares import MetricsMiddleware
@@ -57,10 +59,46 @@ def _build_loopback_server(*, reject_user: str | None = None, error_all_sends: b
     loop_app.include_router(health_route.router, prefix="/api")
     loop_app.include_router(metrics_route.router, prefix="/api")
     senders_by_msg_id: dict[str, str] = {}
+    users: dict[str, str] = {}
+
+    class _AuthBody(BaseModel):
+        username: str
+        password: str
+        first_name: str = ""
+        last_name: str = ""
+        public_key: str = ""
+
+    @loop_app.post("/api/auth/signup", status_code=201)
+    async def bench_signup(body: _AuthBody):
+        if body.username in users:
+            raise HTTPException(status_code=409, detail="username_already_exists")
+        users[body.username] = body.password
+        return {"access_token": create_access_token(body.username), "token_type": "bearer"}
+
+    @loop_app.post("/api/auth/login")
+    async def bench_login(body: _AuthBody):
+        if users.get(body.username) != body.password:
+            raise HTTPException(status_code=401, detail="invalid_credentials")
+        return {"access_token": create_access_token(body.username), "token_type": "bearer"}
 
     @loop_app.websocket("/api/ws")
-    async def ws_relay(websocket: WebSocket, username: str):
-        if reject_user is not None and username == reject_user:
+    async def ws_relay(
+        websocket: WebSocket,
+        username: str | None = Query(default=None),
+        token: str | None = Query(default=None),
+    ):
+        resolved_user = username
+        if token is not None:
+            try:
+                resolved_user = decode_access_token(token)
+            except Exception:
+                await websocket.close(code=4001, reason="invalid_token")
+                return
+        if not resolved_user:
+            await websocket.close(code=4001, reason="missing_identity")
+            return
+
+        if reject_user is not None and resolved_user == reject_user:
             await websocket.accept()
             await websocket.send_json(
                 {
@@ -72,6 +110,7 @@ def _build_loopback_server(*, reject_user: str | None = None, error_all_sends: b
             await websocket.close(code=1008)
             return
 
+        username = resolved_user
         client_ip = websocket.client.host if websocket.client else "127.0.0.1"
         await connection_manager.connect(username, websocket, client_ip)
         await CommunicationManager.send_json(
@@ -526,6 +565,31 @@ class BenchmarkSuiteTests(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(
                     compare_charts[-1].read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
                 )
+
+    async def test_token_auth_mode_auto_signup_and_ws_benchmark(self) -> None:
+        with _running_loopback_server() as port:
+            with tempfile.TemporaryDirectory() as tmp_dir_str:
+                report, json_path, _ = await run_benchmark(
+                    host=f"127.0.0.1:{port}",
+                    tiers=[2],
+                    messages_per_client=10,
+                    payload_bytes=64,
+                    http_samples=10,
+                    send_interval_ms=0.0,
+                    timeout_sec=15.0,
+                    auth_mode="token",
+                    user_prefix="tok_",
+                    explicit_users=None,
+                    label="token-mode",
+                    output_dir=Path(tmp_dir_str),
+                    quiet=True,
+                )
+                self.assertTrue(json_path.exists())
+                tier = report["tiers"][0]
+                self.assertEqual(report["auth_mode"], "token")
+                self.assertEqual(tier["delivered_acks"], 20)
+                self.assertEqual(tier["errors"], 0)
+                self.assertEqual(tier["message_loss"], 0)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>CSEN 503 Project Report</title>
+  <style>
+    @page {
+      size: A4 portrait;
+      margin: 8mm 10.5mm;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: Calibri, Arial, sans-serif;
+      font-size: 11pt;
+      line-height: 1.15;
+      color: #111827;
+      background: #ffffff;
+    }
+
+    .page {
+      width: 100%;
+    }
+
+    .page-break {
+      break-before: page;
+      page-break-before: always;
+    }
+
+    .doc-header {
+      border-bottom: 1.5pt solid #1e3a5f;
+      padding-bottom: 4px;
+      margin-bottom: 6px;
+    }
+
+    .doc-title {
+      font-size: 12pt;
+      font-weight: 700;
+      color: #0f172a;
+    }
+
+    .doc-meta {
+      font-size: 10.5pt;
+      line-height: 1.15;
+      color: #334155;
+      margin-top: 2px;
+    }
+
+    .doc-meta strong {
+      color: #0f172a;
+    }
+
+    h2 {
+      font-size: 11.5pt;
+      font-weight: 700;
+      color: #1e3a5f;
+      border-bottom: 1pt solid #cbd5e1;
+      padding-bottom: 1.5px;
+      margin: 6px 0 3px;
+    }
+
+    h3 {
+      font-size: 11pt;
+      font-weight: 700;
+      color: #1e293b;
+      margin: 4px 0 1.5px;
+    }
+
+    ul {
+      padding-left: 16px;
+      margin-bottom: 3px;
+    }
+
+    li {
+      margin-bottom: 1.6px;
+    }
+
+    li strong {
+      color: #0f172a;
+    }
+
+    code {
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 10pt;
+      background: #f3f4f6;
+      color: #111827;
+      padding: 0 2px;
+      border-radius: 2px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 3px 0 4.5px;
+      font-size: 10.5pt;
+      line-height: 1.13;
+      border-top: 1pt solid #1e3a5f;
+      border-bottom: 1pt solid #1e3a5f;
+    }
+
+    th,
+    td {
+      border-bottom: 0.5pt solid #cbd5e1;
+      padding: 2px 5px;
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th {
+      background: #f1f5f9;
+      color: #0f172a;
+      font-weight: 700;
+      border-bottom: 1pt solid #1e3a5f;
+    }
+
+    .charts-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin: 3.5px 0 4px;
+    }
+
+    .chart-box {
+      border: 0.75pt solid #cbd5e1;
+      padding: 3px 4px 2px;
+      text-align: center;
+      background: #ffffff;
+    }
+
+    .chart-box img {
+      width: 100%;
+      max-height: 34mm;
+      object-fit: contain;
+      display: block;
+      margin: 0 auto;
+    }
+
+    .chart-caption {
+      font-size: 9.8pt;
+      font-weight: 600;
+      color: #1e293b;
+      margin-top: 1px;
+    }
+
+    @media screen {
+      body {
+        max-width: 210mm;
+        margin: 12px auto;
+        padding: 8mm 10.5mm;
+        box-shadow: 0 2px 12px rgba(0, 0, 0, 0.12);
+      }
+
+      .page-break {
+        border-top: 1.5px dashed #94a3b8;
+        margin-top: 14px;
+        padding-top: 10px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Page 1 -->
+  <section class="page">
+    <header class="doc-header">
+      <div class="doc-title">CSEN 503: Real-Time Encrypted Local Wi-Fi Messaging System</div>
+      <div class="doc-meta">
+        <strong>Course:</strong> CSEN 503 - Introduction to Communication Networks (Winter 2026)<br />
+        <strong>Team:</strong> Youssef Amr Abdelkader, Abdallah Mohammad Mamdouh, Omar Ayman, Rokaya Hazem Hussein<br />
+        <strong>Stack:</strong> Python 3.12 (FastAPI, <code>asyncpg</code>), PostgreSQL 16, React 19 + TypeScript, <code>@noble/*</code> E2EE
+      </div>
+    </header>
+
+    <h2>1. System Architecture and IP Stack Decisions</h2>
+    <ul>
+      <li><strong>Repository Structure:</strong> <code>client/src/</code> (React web app: Login, SignUp, Chats, Discover, ChatThread, Metrics), <code>server/app/</code> (<code>routes/</code>, <code>handlers/</code>, <code>managers/</code>, <code>metrics/</code>, <code>middlewares/</code>, <code>db/</code>, <code>core/</code>), and <code>benchmarks/</code> (async load tester and chart scripts).</li>
+      <li><strong>Network and Link Layer (<code>core/config.py</code>, <code>utils/network.py</code>):</strong> The server binds to <code>0.0.0.0:8000</code> so any phone on the same Wi-Fi subnet can connect directly, with inbound TCP <code>8000</code> allowed in Windows Firewall (and personal hotspot or router without AP client isolation). At startup, <code>get_lan_ip()</code> opens a non-routed UDP socket toward <code>8.8.8.8:80</code> and prints <code>http://&lt;LAN_IP&gt;:8000</code> so users do not need to look up the IP manually.</li>
+      <li><strong>Transport Layer and Reliability (<code>routes/websocket.py</code>, <code>handlers/</code>, <code>managers/</code>):</strong> Both HTTP and WebSocket run over TCP on a single <code>asyncio</code> event loop backed by an <code>asyncpg</code> pool (<code>max_size=10</code>). Client-generated UUID v4 <code>message_id</code> values with <code>INSERT ... ON CONFLICT (message_id) DO NOTHING</code> and payload verification prevent duplicates. Messages commit to PostgreSQL before server acknowledgement, and reconnecting clients send <code>sync_request(last_received_at)</code> ordered by <code>(created_at, message_id)</code> to avoid message loss. New logins close the older socket (<code>1000</code>, <code>Session replaced</code>), and disconnect checks <code>active_connections.get(username) is websocket</code> so stale sockets do not mark active users offline.</li>
+    </ul>
+
+    <h2>2. Application-Layer Protocols</h2>
+    <ul>
+      <li><strong>Endpoint Routing:</strong> All REST and WebSocket traffic uses <code>/api/*</code>, while other browser paths serve the built React frontend through <code>mount_frontend()</code>.</li>
+    </ul>
+
+    <h3>2.1 Protocol A: WebSockets (<code>/api/ws?token=&lt;JWT&gt;</code>)</h3>
+    <ul>
+      <li><strong>Format and Message Types:</strong> Full-duplex UTF-8 JSON frames validated by strict Pydantic v2 models (<code>extra="forbid", strict=True</code> in <code>websocket_messages.py</code>). Client-to-server types: <code>send_message</code>, <code>confirm_delivery</code>, <code>confirm_seen</code>, <code>sync_request</code>. Server-to-client types: <code>authenticated</code>, <code>presence_changed</code>, <code>message_stored</code>, <code>new_message</code>, <code>message_delivered</code>, <code>confirm_seen</code>, <code>sync_complete</code>, <code>error</code>.</li>
+      <li><strong>Field Definitions:</strong> <code>type</code> identifies the frame kind; <code>message_id</code> is a canonical UUID v4 for deduplication and receipts; <code>sender_username</code> and <code>recipient_username</code> identify accounts; <code>encryption_nonce</code> is a 12 B Base64 ChaCha20 nonce; <code>ciphertext</code> holds Base64 encrypted UTF-8 bytes plus the 16 B Poly1305 tag; <code>created_at</code> and <code>read_at</code> are ISO-8601 UTC timestamps; <code>last_received_at</code> is a timezone-aware sync cursor or <code>null</code>; <code>message_ids</code> is a non-empty UUID list; <code>online_usernames</code> lists currently connected peers; <code>username</code> and <code>is_online</code> indicate peer status changes; <code>error_code</code> and <code>error_detail</code> describe protocol errors.</li>
+      <li><strong>Rules:</strong> Handshake requires a valid HS256 access JWT in <code>?token=</code> or closes with code <code>4001</code>. Invalid JSON, schema violations, or conflicting reused <code>message_id</code> payloads return <code>malformed_frame</code>; missing peers return <code>unknown_recipient</code>; unauthorized receipts return <code>invalid_receipt</code>. <code>sync_request</code> replays undelivered or newer rows before sending <code>sync_complete</code>, and duplicate logins trigger <code>Session replaced</code>.</li>
+    </ul>
+
+    <h3>2.2 Protocol B: HTTP/REST JSON API (<code>/api/*</code>)</h3>
+    <ul>
+      <li><strong>Format and Endpoints:</strong> Stateless UTF-8 JSON (<code>Content-Type: application/json</code>). Endpoints: <code>/auth/signup</code>, <code>/auth/login</code>, <code>/auth/refresh</code>; <code>/users</code>, <code>/users/{u}/public-key</code>, <code>/users/me/public-key</code>; <code>/chats</code>, <code>/chats/{u}/history</code>; <code>/health</code>, <code>/metrics</code>, <code>/metrics/client</code>, <code>/metrics/reset</code>.</li>
+      <li><strong>Field Definitions:</strong> <code>username</code>, <code>password</code>, <code>first_name</code>, and <code>last_name</code> store user identity and credentials; <code>public_key</code> is a 32 B Base64 X25519 key; <code>access_token</code>, <code>refresh_token</code>, and <code>token_type</code> hold <code>bearer</code> JWTs; <code>is_online</code> is an O(1) snapshot boolean; <code>unread_count</code> and <code>last_message_at</code> summarize chats; <code>delivered_at</code> and <code>read_at</code> track receipt times; <code>samples[{name,value}]</code> holds non-negative client telemetry batches.</li>
+      <li><strong>Rules:</strong> Protected endpoints require <code>Authorization: Bearer &lt;access_token&gt;</code> (<code>401</code> if missing, expired, or invalid), while <code>/auth/*</code>, <code>/health</code>, and <code>/metrics*</code> are open. <code>signup</code> requires an 8-128 char password and valid 32 B key (<code>400</code>), rejects duplicates (<code>409</code>), and returns <code>201</code>; <code>login</code> and <code>refresh</code> return <code>200</code> or <code>401</code>; missing peers return <code>404</code>; invalid schemas or batches over 500 samples return <code>422</code>.</li>
+    </ul>
+  </section>
+
+  <!-- Page 2 -->
+  <section class="page page-break">
+    <h3>2.3 How Protocol A (WebSockets) and Protocol B (HTTP/REST) Differ</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>Aspect</th>
+          <th>Protocol A: WebSockets (<code>/api/ws</code>)</th>
+          <th>Protocol B: HTTP/REST (<code>/api/*</code>)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Transport &amp; State</strong></td>
+          <td>Persistent full-duplex TCP connection (HTTP <code>101</code> upgrade) with stateful session tracking</td>
+          <td>Stateless request/response transactions; no session socket state kept on server</td>
+        </tr>
+        <tr>
+          <td><strong>Framing &amp; Push</strong></td>
+          <td>Small binary framing (~2-6 B header); immediate server push without polling</td>
+          <td>Full HTTP headers and Bearer token per request; strictly client-initiated</td>
+        </tr>
+        <tr>
+          <td><strong>Auth &amp; Error Rules</strong></td>
+          <td><code>?token=</code> JWT checked at handshake (<code>4001</code> close); strict Pydantic frames + JSON <code>error</code></td>
+          <td><code>Authorization: Bearer</code> checked per call; REST codes (<code>200</code>/<code>201</code>/<code>400</code>/<code>401</code>/<code>404</code>/<code>409</code>/<code>422</code>)</td>
+        </tr>
+        <tr>
+          <td><strong>Role in System</strong></td>
+          <td>Real-time E2EE message relay, delivery/seen ACKs, reconnect sync, presence updates</td>
+          <td>Signup, login, token refresh, Discover user list, X25519 keys, chat history, metrics batches</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>2.4 Client Interface and Real-Time Metrics Pipeline</h3>
+    <ul>
+      <li><strong>Mobile Web UI (<code>client/src/</code>):</strong> Includes Auth screens, Chats list with unread counts, <strong>Discover</strong> (<code>/discover</code> using <code>GET /api/users</code> sorted live via WebSocket <code>presence_changed</code> and <code>authenticated</code> events), encrypted Thread view (with <code>localStorage</code> outbox and status ticks), and the <code>/metrics</code> page.</li>
+      <li><strong>Server Metrics Collector (<code>server/app/metrics/</code>, <code>middlewares/metrics.py</code>):</strong> Keeps bounded <code>deque(maxlen=1000)</code> series (<code>avg</code>, <code>p50</code>, <code>p95</code>), a 10s rolling WebSocket throughput window, a 100-route cap (overflowing to <code>OTHER</code>), and live counts from <code>ConnectionManager</code>. A pure-ASGI middleware wraps <code>send</code> directly, groups templated routes and <code>/assets/*</code>, and skips <code>/api/metrics*</code> and <code>/metrics*</code>.</li>
+      <li><strong>Client Telemetry (<code>client/src/lib/metrics.ts</code>):</strong> Hooks measure <code>apiFetch</code> RTT, E2EE timing/sizes, and WebSocket ACKs, buffer up to 500 samples, and flush every 5s (plus <code>keepalive</code> on tab hide) to <code>POST /api/metrics/client</code>. The <code>/metrics</code> view polls every 1.5s with Pause, Reset, and JSON/CSV export.</li>
+    </ul>
+
+    <h2>3. Additional Functionalities</h2>
+
+    <h3>3.1 User Registration and Persistent Storage (PostgreSQL 16 + Argon2 + JWT)</h3>
+    <ul>
+      <li><strong>What it does:</strong> Supports unique account registration and login, protects endpoints, and persists <code>users</code> and <code>messages</code> tables so encrypted chat history survives server restarts and multi-device login.</li>
+      <li><strong>How it works and main design decision:</strong> Passwords (8-128 chars) are hashed with salted <strong>Argon2</strong> (<code>argon2-cffi</code> via <code>run_in_threadpool</code> so hashing never stalls asyncio). <code>signup</code> and <code>login</code> return 15-min HS256 access tokens and 7-day refresh tokens paired with a single-flight client <code>refreshPromise</code> lock; tables auto-initialize from <code>schema.sql</code> via <code>asyncpg</code>.</li>
+      <li><strong>Known limits:</strong> Stateless JWTs have no server revocation list (valid until 15-min expiry); relies on a single local PostgreSQL instance without replication; lacks a composite <code>(sender_username, recipient_username, created_at)</code> index for very large histories.</li>
+    </ul>
+
+    <h3>3.2 Symmetric End-to-End Encryption (<code>@noble/curves</code> + <code>@noble/ciphers</code>)</h3>
+    <ul>
+      <li><strong>What it does:</strong> Encrypts all messages on the sender's device so FastAPI and PostgreSQL store and forward only ciphertext and 12-byte nonces, never plaintext.</li>
+      <li><strong>How it works and main design decision:</strong> Signup generates an <strong>X25519</strong> keypair (<code>private_key</code> kept in <code>localStorage</code>, 32 B <code>public_key</code> stored on the server). Shared keys are derived per partner using <strong>ECDH + HKDF-SHA256</strong> (<code>csen503-chat-v1</code>), and messages are encrypted with <strong>ChaCha20-Poly1305</strong> AEAD (+16 B auth tag). Using pure-JS libraries avoids Web Crypto's HTTPS restriction on local <code>http://&lt;LAN_IP&gt;</code> URLs.</li>
+      <li><strong>Known limits:</strong> Trust-on-First-Use (TOFU) server public-key lookup has no out-of-band fingerprint check; static keys lack per-message forward secrecy; storing <code>private_key</code> in <code>localStorage</code> assumes origin isolation, and logging into a second device without copying <code>private_key</code> cannot decrypt older ciphertext history.</li>
+    </ul>
+
+    <h2>4. Verification and Demo Setup</h2>
+    <ul>
+      <li><strong>Automated and End-to-End Tests:</strong> All <strong>31/31</strong> unit and integration tests pass (<code>server/tests/</code> <strong>20/20</strong> and <code>benchmarks/test_benchmarks.py</code> <strong>11/11</strong>) and <code>vite</code> production build finishes in 3.33s. Live E2E tests against PostgreSQL 16.2 and Uvicorn on <code>172.16.0.2:8000</code> verified 401 on wrong password, token refresh, Arabic and special characters (quotes, braces, pipe, backslash, literal <code>\n</code>/<code>\t</code>), delivery/seen/sync frames, and ciphertext-only DB storage.</li>
+      <li><strong>Demo Procedure (&lt; 4 min):</strong> Start PostgreSQL and <code>python -m app.main --prod</code>, connect phones to the printed LAN URL, check live counts on <code>/metrics</code>, send Arabic/special characters while checking DB ciphertext, test Airplane Mode send/reconnect sync, and test sudden tab close plus server restart history recovery.</li>
+    </ul>
+  </section>
+
+  <!-- Page 3 -->
+  <section class="page page-break">
+    <h2>5. Performance Evaluation</h2>
+
+    <h3>5.1 Metric 1: Concurrency Scalability (2-50 Clients on <code>172.16.0.2:8000</code>)</h3>
+    <ul>
+      <li><strong>Setup:</strong> Live Uvicorn <code>--prod</code> and PostgreSQL 16.2 (<code>0 m</code> local LAN NIC) tested with <code>benchmarks/load_test.py</code> over WebSocket (<code>/api/ws?token=&lt;JWT&gt;</code>) across <code>2, 10, 25, 50</code> concurrent clients sending <code>20 msgs/client</code> (<code>40-1000</code> samples), <code>128 B</code> plaintext (<code>144 B</code> ciphertext + <code>12 B</code> nonce).</li>
+    </ul>
+    <table>
+      <thead>
+        <tr>
+          <th>Clients (n)</th>
+          <th>Throughput</th>
+          <th>WS Ack Avg / p95</th>
+          <th>WS Delivery Avg / p95</th>
+          <th>DB Avg</th>
+          <th>Lost / Dup</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>2 (n=40)</td><td>147.0 msg/s</td><td>77.99 / 144.88 ms</td><td>210.61 / 255.48 ms</td><td>5.65 ms</td><td>0 / 0</td></tr>
+        <tr><td>10 (n=200)</td><td>246.2 msg/s</td><td>241.50 / 445.48 ms</td><td>630.75 / 766.02 ms</td><td>18.13 ms</td><td>0 / 0</td></tr>
+        <tr><td>25 (n=500)</td><td>236.1 msg/s</td><td>564.49 / 1132.92 ms</td><td>1675.21 / 2038.57 ms</td><td>48.40 ms</td><td>0 / 0</td></tr>
+        <tr><td>50 (n=1000)</td><td>241.1 msg/s</td><td>1175.48 / 2407.24 ms</td><td>3151.19 / 3978.70 ms</td><td>81.42 ms</td><td>0 / 0</td></tr>
+      </tbody>
+    </table>
+    <ul>
+      <li><strong>Explanation:</strong> Throughput peaks at <strong>246.2 msg/s</strong> at 10 clients and stays near <strong>241.1 msg/s</strong> up to 50 burst clients because PostgreSQL inserts saturate the 10-connection <code>asyncpg</code> pool, increasing queue wait linearly while keeping <strong>0% loss/duplication</strong> and 0.22-0.30 ms <code>ws_send_ms</code>.</li>
+    </ul>
+
+    <h3>5.2 Metric 2: Application-Layer Protocol Comparison (WebSocket vs. HTTP/REST)</h3>
+    <ul>
+      <li><strong>Setup:</strong> Sequential benchmarks (<code>n = 50</code> samples per operation after 2 warmups, <code>172.16.0.2:8000</code>, PostgreSQL 16.2) comparing persistent WebSocket (<code>128 B</code> E2EE, <code>400 B</code> frame) against keep-alive HTTP/REST calls.</li>
+    </ul>
+    <table>
+      <thead>
+        <tr>
+          <th>Protocol &amp; Operation (n = 50)</th>
+          <th>Avg</th>
+          <th>p50 / p95</th>
+          <th>Work / Payload</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td><strong>WS:</strong> <code>send_message -&gt; message_stored</code></td><td>5.66 ms</td><td>5.47 / 7.09 ms</td><td>400 B frame; PostgreSQL <code>INSERT</code> + ACK</td></tr>
+        <tr><td><strong>WS:</strong> <code>send_message -&gt; message_delivered</code></td><td>10.63 ms</td><td>10.38 / 12.69 ms</td><td>2-client E2E relay + <code>delivered_at</code> DB update</td></tr>
+        <tr><td><strong>HTTP:</strong> <code>GET /api/health</code></td><td>10.31 ms</td><td>7.37 / 17.11 ms</td><td>15 B JSON; no DB, HTTP header parse per call</td></tr>
+        <tr><td><strong>HTTP:</strong> <code>POST /auth/refresh</code> / <code>GET /users</code></td><td>18.07 / 21.52 ms</td><td>21.32 / 24.52 ms (p95)</td><td>JWT+DB check / 49-user directory + presence</td></tr>
+        <tr><td><strong>HTTP:</strong> <code>GET /api/chats/{u}/history</code></td><td>30.51 ms</td><td>29.60 / 36.80 ms</td><td>48,201 B JSON (100 stored E2EE rows)</td></tr>
+      </tbody>
+    </table>
+    <ul>
+      <li><strong>Explanation:</strong> Persistent WS persist+ACK (<strong>5.66 ms</strong>) is <strong>1.82x faster</strong> than empty HTTP <code>/health</code> (<strong>10.31 ms</strong>) and <strong>3.80x faster</strong> than <code>GET /users</code> (<strong>21.52 ms</strong>) because WebSockets authenticate once at handshake and avoid per-request HTTP header overhead and Bearer JWT DB checks.</li>
+    </ul>
+
+    <h3>5.3 Metric 3: Additional Feature Comparison (E2EE ChaCha20-Poly1305 Overhead)</h3>
+    <ul>
+      <li><strong>Setup:</strong> Client crypto libraries (<code>@noble/curves@1.9.7</code> + <code>@noble/ciphers@1.3.0</code>, <code>n = 50</code>/size, <code>64-1024 B</code>) plus <code>POST /api/metrics/client</code> (200 samples) and live <code>128 B</code> vs. <code>1024 B</code> WS delivery (<code>n = 50</code>).</li>
+    </ul>
+    <table>
+      <thead>
+        <tr>
+          <th>Plaintext (n=50)</th>
+          <th>Encrypt Avg / p95</th>
+          <th>Decrypt Avg / p95</th>
+          <th>Plain -&gt; E2EE Wire Frame</th>
+          <th>Live WS Delivery Avg (p95)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>64 B</td><td>0.079 / 0.156 ms</td><td>0.075 / 0.123 ms</td><td>230 -&gt; 313 B (+36.1%)</td><td>- (Keygen 4.90 / ECDH 5.18 ms)</td></tr>
+        <tr><td>128 B (default)</td><td>0.059 / 0.111 ms</td><td>0.050 / 0.096 ms</td><td>294 -&gt; 397 B (+35.0%)</td><td>9.03 ms (11.09 ms)</td></tr>
+        <tr><td>512 B</td><td>0.085 / 0.121 ms</td><td>0.080 / 0.122 ms</td><td>678 -&gt; 909 B (+34.1%)</td><td>- (AEAD total: 0.164 ms)</td></tr>
+        <tr><td>1024 B</td><td>0.087 / 0.118 ms</td><td>0.099 / 0.144 ms</td><td>1190 -&gt; 1593 B (+33.9%)</td><td>8.57 ms (9.51 ms)</td></tr>
+      </tbody>
+    </table>
+    <ul>
+      <li><strong>Explanation:</strong> X25519/HKDF setup (~5 ms) runs once per partner, while per-message AEAD averages <strong>0.11-0.19 ms</strong> (&lt;<strong>2.2%</strong> of the ~9 ms WS+DB delivery RTT), showing no measurable latency penalty at 1024 B vs. 128 B despite +33.9-36.1% Base64/AEAD framing.</li>
+    </ul>
+
+    <div class="charts-row">
+      <div class="chart-box">
+        <img src="../benchmarks/results/charts/report_fig1_scalability.png" alt="WebSocket Latency and Throughput Scaling" />
+        <div class="chart-caption">Fig. 1: WS Latency and Throughput Scaling (2-50 Clients)</div>
+      </div>
+      <div class="chart-box">
+        <img src="../benchmarks/results/charts/report_fig2_protocol_e2ee.png" alt="Protocol Latency and E2EE Frame Size Comparison" />
+        <div class="chart-caption">Fig. 2: Protocol Latency (Left) and E2EE Frame Size (Right)</div>
+      </div>
+    </div>
+
+    <h3>Summary</h3>
+    <ul>
+      <li>TCP and persistent WebSockets delivered all 1,740 concurrent burst messages with 0% loss or duplication and achieved 1.82-5.39x lower transaction latency than HTTP/REST calls, bounded mainly by PostgreSQL commit concurrency (~246 msg/s).</li>
+      <li>Pure-JS ChaCha20-Poly1305 E2EE operates over plain LAN HTTP with under 0.2 ms crypto CPU cost and ~34-36% wire size expansion, leaving database I/O rather than encryption as the primary bottleneck.</li>
+    </ul>
+  </section>
+</body>
+</html>
