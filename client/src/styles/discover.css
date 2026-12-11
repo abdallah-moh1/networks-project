@@ -1,11 +1,6 @@
-.nearby-chat-button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.nearby-user-row {
+/* Discover tab: people on this local Wi-Fi network with live online dots. */
+.user-row {
   display: flex;
-  width: 100%;
   min-height: 76px;
   align-items: center;
   gap: 14px;
@@ -13,37 +8,32 @@
   transition: background-color 150ms ease;
 }
 
-.nearby-user-row:hover {
+.user-row:hover {
   background: #1b1b1b;
 }
 
-.nearby-avatar-wrap {
+.avatar-wrap {
   position: relative;
   display: inline-flex;
   flex: 0 0 44px;
-  width: 44px;
-  height: 44px;
 }
 
-.nearby-status-dot {
+.status-dot {
   position: absolute;
   right: 0;
   bottom: 0;
   width: 11px;
   height: 11px;
+  background: #666666;
   border: 2px solid #121212;
   border-radius: 50%;
 }
 
-.nearby-status-dot.is-online {
+.status-dot.is-online {
   background: var(--online);
 }
 
-.nearby-status-dot.is-offline {
-  background: #666666;
-}
-
-.nearby-user-copy {
+.user-copy {
   display: flex;
   flex: 1;
   min-width: 0;
@@ -51,62 +41,65 @@
   gap: 3px;
 }
 
-.nearby-user-name-line {
+.user-name-line {
   display: flex;
+  min-width: 0;
   align-items: baseline;
   gap: 6px;
-  min-width: 0;
 }
 
-.nearby-user-name {
+.user-name,
+.user-handle {
   overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-name {
   font-size: 16px;
   font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-.nearby-user-handle {
-  flex: 0 1 auto;
-  overflow: hidden;
+.user-handle {
   color: var(--text-muted);
   font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-.nearby-user-status {
+.user-status {
   color: var(--text-muted);
   font-size: 13px;
-  line-height: 1.2;
 }
 
-.nearby-user-status.is-online {
+.user-status.is-online {
   color: var(--online);
 }
 
-.nearby-chat-button {
-  flex: 0 0 auto;
+.user-chat-button {
+  display: grid;
   min-width: 72px;
   min-height: 40px;
   padding: 0 16px;
+  place-items: center;
   color: var(--text);
-  font: inherit;
   font-size: 14px;
   font-weight: 500;
+  text-decoration: none;
   background: var(--accent);
-  border: 0;
   border-radius: 12px;
-  cursor: pointer;
   transition: filter 150ms ease;
 }
 
-.nearby-chat-button:hover {
+.user-chat-button:hover {
   filter: brightness(1.08);
 }
 
+.user-chat-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 @media (max-width: 380px) {
-  .nearby-user-row {
+  .user-row {
     gap: 12px;
     padding-right: 20px;
     padding-left: 20px;
@@ -114,8 +107,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .nearby-user-row,
-  .nearby-chat-button {
+  .user-row,
+  .user-chat-button {
     transition: none;
   }
 }

@@ -1,4 +1,4 @@
-/* client/src/routes/styles/chat-thread.css — Person 3: chat page (matches ui-design/chat-page.png) */
+/* Chat page (matches ui-design/chat-page.png). */
 .thread-shell {
     display: flex;
     flex-direction: column;
@@ -32,17 +32,6 @@
     background: none;
     border: 0;
     cursor: pointer;
-}
-
-.thread-avatar {
-    display: grid;
-    flex: 0 0 32px;
-    width: 32px;
-    height: 32px;
-    place-items: center;
-    color: var(--text-muted);
-    background: var(--surface);
-    border-radius: 50%;
 }
 
 .thread-messages {

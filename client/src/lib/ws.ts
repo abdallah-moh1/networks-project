@@ -3,7 +3,6 @@
 // an outbox that survives reloads, and offline sync on every reconnect.
 
 import { refreshAccessToken } from "./api";
-import { publishIncomingChatMessage } from "./chatEvents";
 import {
   getAccessToken,
   getPendingMessages,
@@ -11,8 +10,7 @@ import {
   savePendingMessages,
 } from "./storage";
 
-const PING_AFTER_MS = 10_000; // quiet for 10s -> send a ping
-const DEAD_AFTER_MS = 20_000; // quiet for 20s -> connection is lost
+
 const RECONNECT_MS = 2_000; // wait 2s between reconnect attempts
 
 // ---------- event bus: pages subscribe to server frames ----------
@@ -25,7 +23,9 @@ const listeners = new Map<string, Set<Listener>>();
 export function onWsEvent(type: string, fn: Listener): () => void {
   if (!listeners.has(type)) listeners.set(type, new Set());
   listeners.get(type)!.add(fn);
-  return () => listeners.get(type)?.delete(fn);
+  return () => {
+    listeners.get(type)?.delete(fn);
+  };
 }
 
 function emit(frame: ServerFrame): void {
@@ -77,18 +77,19 @@ export function connect(): void {
   clearTimeout(reconnectTimer);
   authenticated = false;
 
-  const proto = location.protocol === "https:" ? "wss:" : "ws:";
-  const ws = new WebSocket(
-    `${proto}//${location.host}/api/ws?username=${encodeURIComponent(username)}`,
-  );
+  const token = getAccessToken();
+if (!token) return;
+
+const proto = location.protocol === "https:" ? "wss:" : "ws:";
+const ws = new WebSocket(
+  `${proto}//${location.host}/api/ws?token=${encodeURIComponent(token)}`,
+);
   socket = ws;
   socketUser = username;
 
   ws.onopen = () => {
-    resetHeartbeat();
-    // The server must see this within 5s of connecting.
-    rawSend({ type: "authenticate", access_token: getAccessToken() });
-  };
+  resetHeartbeat();
+};
 
   ws.onmessage = (event) => {
     if (ws !== socket) return; // frame from an old, replaced socket
@@ -114,8 +115,29 @@ export function connect(): void {
 
 function scheduleReconnect(): void {
   if (stopped) return;
-  clearTimeout(reconnectTimer); // only ever one reconnect timer
-  reconnectTimer = setTimeout(connect, RECONNECT_MS);
+
+  clearTimeout(reconnectTimer);
+
+  reconnectTimer = setTimeout(async () => {
+    if (stopped || !getUsername()) return;
+
+    const username = getUsername();
+
+    try {
+      await refreshAccessToken();
+
+      if (!stopped && getUsername() === username) {
+        connect();
+      }
+    } catch {
+      if (!getAccessToken()) {
+        disconnect();
+        window.location.replace("/login");
+      } else if (!stopped && getUsername() === username) {
+        scheduleReconnect();
+      }
+    }
+  }, RECONNECT_MS);
 }
 
 // Called on logout: close and stay closed.
@@ -134,15 +156,7 @@ let pingSentAt = 0;
 
 function resetHeartbeat(): void {
   clearHeartbeat();
-  pingTimer = setTimeout(() => {
-    pingSentAt = performance.now();
-    rawSend({ type: "ping" });
-  }, PING_AFTER_MS);
-  deadTimer = setTimeout(() => {
-    socket?.close(); // nothing heard for 20s -> treat as lost; onclose reconnects
-  }, DEAD_AFTER_MS);
 }
-
 function clearHeartbeat(): void {
   clearTimeout(pingTimer);
   clearTimeout(deadTimer);
@@ -215,8 +229,13 @@ function noteReceived(createdAt: string): void {
   }
 }
 
+// Seen receipts that couldn't be sent yet (socket still connecting) wait here.
+const unsentSeen = new Set<string>();
+
 export function confirmSeen(messageIds: string[]): void {
-  if (messageIds.length > 0) rawSend({ type: "confirm_seen", message_ids: messageIds });
+  messageIds.forEach((id) => unsentSeen.add(id));
+  if (unsentSeen.size === 0 || !isConnected()) return;
+  if (rawSend({ type: "confirm_seen", message_ids: [...unsentSeen] })) unsentSeen.clear();
 }
 
 function handleFrame(frame: ServerFrame): void {
@@ -235,23 +254,15 @@ function handleFrame(frame: ServerFrame): void {
     case "sync_complete":
       syncing = false;
       flushPending(); // replayed messages handled first, now send what we owe
+      confirmSeen([]);
       break;
 
-    case "new_message": {
-      const id = String(frame.message_id);
-      const createdAt = String(frame.created_at);
-      noteReceived(createdAt);
-      rawSend({ type: "confirm_delivery", message_id: id }); // it reached this phone
-      if (!syncing) {
-        // Home page unread badges: only live messages (sync replays are already counted by GET /chats)
-        publishIncomingChatMessage({
-          message_id: id,
-          sender_username: String(frame.sender_username),
-          created_at: createdAt,
-        });
-      }
+    case "new_message":
+      noteReceived(String(frame.created_at));
+      rawSend({ type: "confirm_delivery", message_id: frame.message_id }); // it reached this phone
+      // Replays are already counted by GET /chats, so the home page skips them.
+      frame = { ...frame, replay: syncing };
       break;
-    }
 
     case "message_stored": {
       const id = String(frame.message_id);
