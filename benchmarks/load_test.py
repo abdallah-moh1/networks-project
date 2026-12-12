@@ -26,6 +26,7 @@ import websockets
 CHACHA20_NONCE_BYTES = 12
 POLY1305_TAG_BYTES = 16
 DEFAULT_CLIENTS = "2,10,25,50"
+DEFAULT_BENCH_PASSWORD = "BenchPass123!"
 DEFAULT_RESULTS_DIR = Path(__file__).resolve().parent / "results"
 _WS_SUPPORTS_PROXY = "proxy" in inspect.signature(websockets.connect).parameters
 
@@ -197,7 +198,7 @@ def _validate_benchmark_params(
         raise ValueError("send_interval_ms must be finite and >= 0.")
     if isinstance(timeout_sec, bool) or not math.isfinite(timeout_sec) or timeout_sec <= 0:
         raise ValueError("timeout_sec must be finite and > 0.")
-    if auth_mode not in ("query", "jwt"):
+    if auth_mode not in ("token", "query", "jwt"):
         raise ValueError(f"Unsupported auth_mode: {auth_mode!r}")
 
 
@@ -250,6 +251,56 @@ async def _probe_http_health(
     return rtts
 
 
+async def _ensure_jwt_tokens(
+    client: httpx.AsyncClient,
+    http_base: str,
+    usernames: list[str],
+    password: str,
+    existing_tokens: dict[str, str] | None = None,
+) -> dict[str, str]:
+    """Ensure every benchmark user has a valid JWT access token via /api/auth."""
+    tokens = dict(existing_tokens or {})
+    dummy_pubkey = base64.b64encode(b"\x01" * 32).decode("ascii")
+
+    for username in usernames:
+        existing = tokens.get(username)
+        if isinstance(existing, str) and existing.strip():
+            continue
+
+        login_resp = await client.post(
+            f"{http_base}/api/auth/login",
+            json={"username": username, "password": password},
+        )
+        if login_resp.status_code == 200:
+            tokens[username] = str(login_resp.json()["access_token"])
+            continue
+
+        signup_resp = await client.post(
+            f"{http_base}/api/auth/signup",
+            json={
+                "username": username,
+                "password": password,
+                "first_name": username,
+                "last_name": "Bench",
+                "public_key": dummy_pubkey,
+            },
+        )
+        if signup_resp.status_code == 201:
+            tokens[username] = str(signup_resp.json()["access_token"])
+            continue
+        if signup_resp.status_code == 409:
+            retry_login = await client.post(
+                f"{http_base}/api/auth/login",
+                json={"username": username, "password": password},
+            )
+            if retry_login.status_code == 200:
+                tokens[username] = str(retry_login.json()["access_token"])
+                continue
+        signup_resp.raise_for_status()
+
+    return tokens
+
+
 async def _connect_and_auth(
     ws_base: str,
     username: str,
@@ -257,7 +308,7 @@ async def _connect_and_auth(
     token: str | None,
     timeout_sec: float,
 ):
-    if auth_mode not in ("query", "jwt"):
+    if auth_mode not in ("token", "query", "jwt"):
         raise ValueError(f"Unsupported auth_mode: {auth_mode!r}")
 
     connect_kwargs: dict[str, Any] = {
@@ -272,6 +323,16 @@ async def _connect_and_auth(
         encoded_user = quote(username, safe="")
         ws = await websockets.connect(
             f"{ws_base}/api/ws?username={encoded_user}",
+            **connect_kwargs,
+        )
+    elif auth_mode == "token":
+        if not isinstance(token, str) or not token.strip():
+            raise ValueError(
+                f"Missing JWT access_token for user {username!r} in auth_mode='token'."
+            )
+        encoded_token = quote(token, safe="")
+        ws = await websockets.connect(
+            f"{ws_base}/api/ws?token={encoded_token}",
             **connect_kwargs,
         )
     else:
@@ -441,6 +502,7 @@ async def run_tier(
     auth_mode: str,
     usernames: list[str],
     tokens_by_user: dict[str, str] | None = None,
+    bench_password: str = DEFAULT_BENCH_PASSWORD,
 ) -> dict[str, Any]:
     """Execute one concurrency tier and return client + server telemetry summary."""
     if isinstance(clients, bool) or not isinstance(clients, int) or clients < 2:
@@ -468,6 +530,16 @@ async def run_tier(
     reader_tasks: list[asyncio.Task[None]] = []
 
     async with httpx.AsyncClient(timeout=timeout_sec, trust_env=False) as http_client:
+        active_tokens = dict(tokens_by_user or {})
+        if auth_mode == "token":
+            active_tokens = await _ensure_jwt_tokens(
+                http_client,
+                http_base,
+                usernames,
+                bench_password,
+                active_tokens,
+            )
+
         reset_resp = await http_client.post(f"{http_base}/api/metrics/reset")
         reset_resp.raise_for_status()
 
@@ -480,7 +552,7 @@ async def run_tier(
                         ws_base=ws_base,
                         username=username,
                         auth_mode=auth_mode,
-                        token=(tokens_by_user or {}).get(username),
+                        token=active_tokens.get(username),
                         timeout_sec=timeout_sec,
                     )
                     for username in usernames
@@ -745,6 +817,7 @@ async def run_benchmark(
     label: str,
     output_dir: Path,
     tokens_by_user: dict[str, str] | None = None,
+    bench_password: str = DEFAULT_BENCH_PASSWORD,
     quiet: bool = False,
 ) -> tuple[dict[str, Any], Path, Path]:
     """Run all client concurrency tiers sequentially and export JSON + CSV reports."""
@@ -775,6 +848,17 @@ async def run_benchmark(
             )
 
     http_base, ws_base = normalize_base_urls(host)
+    resolved_tokens = dict(tokens_by_user or {})
+    if auth_mode == "token":
+        async with httpx.AsyncClient(timeout=timeout_sec, trust_env=False) as auth_client:
+            resolved_tokens = await _ensure_jwt_tokens(
+                auth_client,
+                http_base,
+                max_users,
+                bench_password,
+                resolved_tokens,
+            )
+
     tier_results: list[dict[str, Any]] = []
 
     for client_count in tiers:
@@ -796,7 +880,8 @@ async def run_benchmark(
             timeout_sec=timeout_sec,
             auth_mode=auth_mode,
             usernames=usernames,
-            tokens_by_user=tokens_by_user,
+            tokens_by_user=resolved_tokens,
+            bench_password=bench_password,
         )
         tier_results.append(result)
 
@@ -870,15 +955,23 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--auth-mode",
-        choices=("query", "jwt"),
-        default="query",
-        help="WebSocket auth mode: 'query' (?username=) or 'jwt' (authenticate frame).",
+        choices=("token", "query", "jwt"),
+        default="token",
+        help=(
+            "WebSocket auth mode: 'token' (?token=<JWT> via /api/auth signup/login, default), "
+            "'query' (?username=), or 'jwt' (authenticate frame)."
+        ),
+    )
+    parser.add_argument(
+        "--bench-password",
+        default=DEFAULT_BENCH_PASSWORD,
+        help="Password used when auto-registering/logging in benchmark users (default: BenchPass123!).",
     )
     parser.add_argument(
         "--tokens-file",
         type=Path,
         default=None,
-        help="Optional JSON file mapping username -> JWT access_token for --auth-mode jwt.",
+        help="Optional JSON file mapping username -> JWT access_token for --auth-mode token/jwt.",
     )
     parser.add_argument(
         "--user-prefix",
@@ -933,7 +1026,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     if args.messages < 10 or args.http_samples < 10:
         print(
-            "Warning: V1 rubric requires 10+ samples per benchmarked metric.",
+            "Warning: fewer than 10 samples may produce noisy averages and percentiles.",
             file=sys.stderr,
         )
 
@@ -963,6 +1056,7 @@ def main(argv: list[str] | None = None) -> int:
             label=args.label,
             output_dir=args.output_dir,
             tokens_by_user=tokens_by_user,
+            bench_password=args.bench_password,
         )
     )
     return 0

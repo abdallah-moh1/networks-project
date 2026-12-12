@@ -1,0 +1,250 @@
+{
+  "library": "@noble/curves@1.9.7 + @noble/ciphers@1.3.0 + @noble/hashes@1.8.0",
+  "samples_per_case": 50,
+  "x25519_keygen_ms": {
+    "count": 50,
+    "avg": 4.9037,
+    "p50": 4.9842,
+    "p95": 6.2064,
+    "min": 2.9375,
+    "max": 6.5389
+  },
+  "ecdh_hkdf_derive_ms": {
+    "count": 50,
+    "avg": 5.1813,
+    "p50": 5.3382,
+    "p95": 6.2042,
+    "min": 2.966,
+    "max": 6.6631
+  },
+  "payload_benchmarks": [
+    {
+      "payload_bytes": 64,
+      "raw_ciphertext_bytes": 80,
+      "raw_crypto_total_bytes": 92,
+      "nonce_b64_chars": 16,
+      "ciphertext_b64_chars": 108,
+      "wire_plain_json_bytes": 230,
+      "wire_encrypted_json_bytes": 313,
+      "wire_overhead_bytes": 83,
+      "wire_expansion_pct": 36.09,
+      "encrypt_ms": {
+        "count": 50,
+        "avg": 0.0786,
+        "p50": 0.0725,
+        "p95": 0.1557,
+        "min": 0.0298,
+        "max": 0.1856
+      },
+      "decrypt_ms": {
+        "count": 50,
+        "avg": 0.0745,
+        "p50": 0.0739,
+        "p95": 0.1225,
+        "min": 0.0284,
+        "max": 0.189
+      },
+      "total_crypto_avg_ms": 0.1531
+    },
+    {
+      "payload_bytes": 128,
+      "raw_ciphertext_bytes": 144,
+      "raw_crypto_total_bytes": 156,
+      "nonce_b64_chars": 16,
+      "ciphertext_b64_chars": 192,
+      "wire_plain_json_bytes": 294,
+      "wire_encrypted_json_bytes": 397,
+      "wire_overhead_bytes": 103,
+      "wire_expansion_pct": 35.03,
+      "encrypt_ms": {
+        "count": 50,
+        "avg": 0.0586,
+        "p50": 0.0455,
+        "p95": 0.1109,
+        "min": 0.0234,
+        "max": 0.5982
+      },
+      "decrypt_ms": {
+        "count": 50,
+        "avg": 0.0501,
+        "p50": 0.0441,
+        "p95": 0.0964,
+        "min": 0.0244,
+        "max": 0.1974
+      },
+      "total_crypto_avg_ms": 0.1087
+    },
+    {
+      "payload_bytes": 512,
+      "raw_ciphertext_bytes": 528,
+      "raw_crypto_total_bytes": 540,
+      "nonce_b64_chars": 16,
+      "ciphertext_b64_chars": 704,
+      "wire_plain_json_bytes": 678,
+      "wire_encrypted_json_bytes": 909,
+      "wire_overhead_bytes": 231,
+      "wire_expansion_pct": 34.07,
+      "encrypt_ms": {
+        "count": 50,
+        "avg": 0.0846,
+        "p50": 0.0667,
+        "p95": 0.1207,
+        "min": 0.0473,
+        "max": 0.5844
+      },
+      "decrypt_ms": {
+        "count": 50,
+        "avg": 0.0798,
+        "p50": 0.0702,
+        "p95": 0.1224,
+        "min": 0.0538,
+        "max": 0.1928
+      },
+      "total_crypto_avg_ms": 0.1644
+    },
+    {
+      "payload_bytes": 1024,
+      "raw_ciphertext_bytes": 1040,
+      "raw_crypto_total_bytes": 1052,
+      "nonce_b64_chars": 16,
+      "ciphertext_b64_chars": 1388,
+      "wire_plain_json_bytes": 1190,
+      "wire_encrypted_json_bytes": 1593,
+      "wire_overhead_bytes": 403,
+      "wire_expansion_pct": 33.87,
+      "encrypt_ms": {
+        "count": 50,
+        "avg": 0.0872,
+        "p50": 0.0912,
+        "p95": 0.118,
+        "min": 0.0493,
+        "max": 0.2609
+      },
+      "decrypt_ms": {
+        "count": 50,
+        "avg": 0.0986,
+        "p50": 0.1005,
+        "p95": 0.1443,
+        "min": 0.0536,
+        "max": 0.2895
+      },
+      "total_crypto_avg_ms": 0.1858
+    }
+  ],
+  "postgres_version": "PostgreSQL 16.2 on x86_64-pc-mingw64, compiled by gcc.exe (x86_64-posix-seh-rev2, Built by MinGW-W64 project) 12.2.0, 64-bit",
+  "live_ws_payload_delivery_ms": {
+    "128B": {
+      "server_ack_ms": {
+        "count": 50,
+        "avg": 4.554,
+        "p50": 4.392,
+        "p95": 5.608,
+        "min": 3.481,
+        "max": 7.404
+      },
+      "delivery_ack_ms": {
+        "count": 50,
+        "avg": 9.026,
+        "p50": 8.933,
+        "p95": 11.091,
+        "min": 6.881,
+        "max": 12.36
+      }
+    },
+    "1024B": {
+      "server_ack_ms": {
+        "count": 50,
+        "avg": 4.52,
+        "p50": 4.451,
+        "p95": 5.345,
+        "min": 3.418,
+        "max": 5.392
+      },
+      "delivery_ack_ms": {
+        "count": 50,
+        "avg": 8.566,
+        "p50": 8.654,
+        "p95": 9.512,
+        "min": 6.841,
+        "max": 10.308
+      }
+    }
+  },
+  "client_metrics_ingest_accepted": 200,
+  "server_metrics_client_latencies_ms": {
+    "http_rtt_ms": {
+      "count": 0,
+      "total_count": 0,
+      "avg": 0.0,
+      "p50": 0.0,
+      "p95": 0.0,
+      "min": 0.0,
+      "max": 0.0
+    },
+    "server_ack_ms": {
+      "count": 0,
+      "total_count": 0,
+      "avg": 0.0,
+      "p50": 0.0,
+      "p95": 0.0,
+      "min": 0.0,
+      "max": 0.0
+    },
+    "delivery_ack_ms": {
+      "count": 0,
+      "total_count": 0,
+      "avg": 0.0,
+      "p50": 0.0,
+      "p95": 0.0,
+      "min": 0.0,
+      "max": 0.0
+    },
+    "ws_ping_rtt_ms": {
+      "count": 0,
+      "total_count": 0,
+      "avg": 0.0,
+      "p50": 0.0,
+      "p95": 0.0,
+      "min": 0.0,
+      "max": 0.0
+    },
+    "encrypt_ms": {
+      "count": 50,
+      "total_count": 50,
+      "avg": 0.059,
+      "p50": 0.045,
+      "p95": 0.111,
+      "min": 0.023,
+      "max": 0.598
+    },
+    "decrypt_ms": {
+      "count": 50,
+      "total_count": 50,
+      "avg": 0.05,
+      "p50": 0.044,
+      "p95": 0.096,
+      "min": 0.024,
+      "max": 0.197
+    }
+  },
+  "server_metrics_payload_bytes": {
+    "plaintext_bytes": {
+      "count": 50,
+      "total_count": 50,
+      "avg": 128.0,
+      "p50": 128.0,
+      "p95": 128.0,
+      "min": 128.0,
+      "max": 128.0
+    },
+    "ciphertext_bytes": {
+      "count": 50,
+      "total_count": 50,
+      "avg": 144.0,
+      "p50": 144.0,
+      "p95": 144.0,
+      "min": 144.0,
+      "max": 144.0
+    }
+  }
+}
