@@ -152,3 +152,47 @@
     opacity: 0.4;
     cursor: default;
 }
+
+/* Consecutive message grouping */
+.bubble-row.grouped {
+    margin-top: -8px;
+}
+
+.bubble-row.mine.grouped .bubble {
+    border-top-right-radius: 5px;
+}
+
+.bubble-row.mine.continues .bubble {
+    border-bottom-right-radius: 5px;
+}
+
+.bubble-row.theirs.grouped .bubble {
+    border-top-left-radius: 5px;
+}
+
+.bubble-row.theirs.continues .bubble {
+    border-bottom-left-radius: 5px;
+}
+
+
+/* Animate newly sent and received messages */
+.bubble-enter .bubble {
+    animation: message-enter 220ms ease-out both;
+}
+
+@keyframes message-enter {
+    from {
+        opacity: 0;
+        transform: translateY(8px) scale(0.97);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .bubble-enter .bubble {
+        animation: none;
+    }
+}

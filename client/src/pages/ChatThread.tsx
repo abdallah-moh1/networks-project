@@ -12,6 +12,7 @@ import { getPrivateKey, getUsername } from "../lib/storage";
 import { formatClock } from "../lib/time";
 import { confirmSeen, getPending, sendEncryptedMessage } from "../lib/ws";
 import "../styles/chat-thread.css";
+import "../styles/discover.css";
 
 type Status = "pending" | "sent" | "delivered" | "seen";
 const RANK: Record<Status, number> = { pending: 0, sent: 1, delivered: 2, seen: 3 };
@@ -41,14 +42,20 @@ const byTimeThenId = (a: Message, b: Message) =>
 // Laptop: Enter sends, Shift+Enter = new line. Phone: Enter = new line, tap send.
 const isTouch = window.matchMedia("(pointer: coarse)").matches;
 
-const Bubble = memo(function Bubble({ m, showStatus }: { m: Message; showStatus: boolean }) {
+function sameMessageGroup(a: Message, b: Message): boolean {
+  return a.mine === b.mine &&
+    Math.floor(Date.parse(a.createdAt) / 60000) ===
+    Math.floor(Date.parse(b.createdAt) / 60000);
+}
+
+const Bubble = memo(function Bubble({ m, showStatus, showTime, grouped, animate }: { m: Message; showStatus: boolean; showTime: boolean; grouped: boolean; animate: boolean }) {
   return (
-    <div className={`bubble-row ${m.mine ? "mine" : "theirs"}`}>
+    <div className={`bubble-row ${m.mine ? "mine" : "theirs"} ${grouped ? "grouped" : ""} ${!showTime ? "continues" : ""} ${animate ? "bubble-enter" : ""}`}>
       <div className="bubble">{m.text}</div>
-      <div className="bubble-meta">
-        <time>{formatClock(m.createdAt)}</time>
+      {(showTime || showStatus) && <div className="bubble-meta">
+        {showTime && <time>{formatClock(m.createdAt)}</time>}
         {showStatus && <span className={`bubble-status ${m.status}`}>{LABEL[m.status]}</span>}
-      </div>
+      </div>}
     </div>
   );
 });
@@ -61,11 +68,50 @@ export default function ChatThread() {
 
 function Thread({ partner }: { partner: string }) {
   const me = getUsername() ?? "";
+  const [partnerName, setPartnerName] = useState(partner);
+  const [partnerOnline, setPartnerOnline] = useState<boolean | undefined>(undefined);
   const [key, setKey] = useState<Uint8Array | null>(null);
   const [byId, setById] = useState(new Map<string, Message>());
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  const [animatedIds, setAnimatedIds] = useState<Set<string>>(new Set());
   const bottomRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+  let cancelled = false;
+
+  async function loadPartnerName() {
+    try {
+      const res = await apiFetch("/api/users");
+
+      if (!res.ok) return;
+
+      const users: {
+        username: string;
+        first_name: string;
+        last_name: string;
+        is_online: boolean;
+      }[] = await res.json();
+
+      const user = users.find((u) => u.username === partner);
+
+      if (user && !cancelled) {
+        setPartnerOnline((previous) => previous ?? user.is_online);
+        setPartnerName(
+          `${user.first_name ?? ""} ${user.last_name ?? ""}`.trim() ||
+          partner
+        );
+      }
+    } catch {
+      // Keep the username if profile information is unavailable.
+    }
+  }
+
+  void loadPartnerName();
+
+  return () => {
+    cancelled = true;
+  };
+}, [partner]);
 
   // Add/update messages, never downgrading a status (e.g. seen -> delivered).
   function upsert(list: Message[]) {
@@ -140,8 +186,23 @@ function Thread({ partner }: { partner: string }) {
   }, [partner]);
 
   // 2. Live frames from ws.ts.
+  useWsEvent("presence_changed", (f) => {
+    if (String(f.username) === partner) {
+      setPartnerOnline(Boolean(f.is_online));
+    }
+  });
+
+  useWsEvent("authenticated", (f) => {
+    if (Array.isArray(f.online_usernames)) {
+      setPartnerOnline(f.online_usernames.map(String).includes(partner));
+    }
+  });
+
   useWsEvent("new_message", (f) => {
     if (!key || f.sender_username !== partner) return; // another chat
+    if (!f.replay) {
+      setAnimatedIds((prev) => new Set([...prev, String(f.message_id)]));
+    }
     upsert([decryptRow(key, f as unknown as EncryptedRow)]);
     confirmSeen([String(f.message_id)]); // thread is open -> seen right away
   });
@@ -164,6 +225,7 @@ function Thread({ partner }: { partner: string }) {
     if (!key || draft.trim() === "") return;
     const frame = sendEncryptedMessage(partner, encryptMessage(key, draft)); // exact text, not trimmed
     upsert([{ id: frame.message_id, mine: true, text: draft, createdAt: frame.created_at, status: "pending" }]);
+    setAnimatedIds((prev) => new Set([...prev, frame.message_id]));
     setDraft("");
   }
 
@@ -182,8 +244,13 @@ function Thread({ partner }: { partner: string }) {
         <Link className="thread-back" to="/chats" aria-label="Back">
           <ChevronLeft size={24} strokeWidth={1.75} />
         </Link>
-        <Avatar large />
-        <h1>{partner}</h1>
+        <Avatar large online={partnerOnline === true} />
+       <div>
+          <h1>{partnerName}</h1>
+          <span className={`user-status ${partnerOnline ? "is-online" : ""}`}>
+            {partnerOnline === undefined ? "Status unavailable" : partnerOnline ? "Online now" : "Offline"}
+          </span>
+        </div>
       </header>
 
       <section className="thread-messages" aria-live="polite">
@@ -199,8 +266,15 @@ function Thread({ partner }: { partner: string }) {
             <p>Send a message to start the conversation.</p>
           </div>
         ) : (
-          messages.map((m) => (
-            <Bubble key={m.id} m={m} showStatus={m.mine && (m.id === lastMineId || m.status === "pending")} />
+          messages.map((m, index) => (
+            <Bubble
+              key={m.id}
+              m={m}
+              animate={animatedIds.has(m.id)}
+              grouped={index > 0 && sameMessageGroup(messages[index - 1], m)}
+              showTime={index === messages.length - 1 || !sameMessageGroup(m, messages[index + 1])}
+              showStatus={m.mine && (m.id === lastMineId || m.status === "pending")}
+            />
           ))
         )}
         <div ref={bottomRef} />
