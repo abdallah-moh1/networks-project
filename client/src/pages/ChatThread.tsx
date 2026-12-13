@@ -48,9 +48,9 @@ function sameMessageGroup(a: Message, b: Message): boolean {
     Math.floor(Date.parse(b.createdAt) / 60000);
 }
 
-const Bubble = memo(function Bubble({ m, showStatus, showTime, grouped }: { m: Message; showStatus: boolean; showTime: boolean; grouped: boolean }) {
+const Bubble = memo(function Bubble({ m, showStatus, showTime, grouped, animate }: { m: Message; showStatus: boolean; showTime: boolean; grouped: boolean; animate: boolean }) {
   return (
-    <div className={`bubble-row ${m.mine ? "mine" : "theirs"} ${grouped ? "grouped" : ""} ${!showTime ? "continues" : ""}`}>
+    <div className={`bubble-row ${m.mine ? "mine" : "theirs"} ${grouped ? "grouped" : ""} ${!showTime ? "continues" : ""} ${animate ? "bubble-enter" : ""}`}>
       <div className="bubble">{m.text}</div>
       {(showTime || showStatus) && <div className="bubble-meta">
         {showTime && <time>{formatClock(m.createdAt)}</time>}
@@ -74,6 +74,7 @@ function Thread({ partner }: { partner: string }) {
   const [byId, setById] = useState(new Map<string, Message>());
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  const [animatedIds, setAnimatedIds] = useState<Set<string>>(new Set());
   const bottomRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
   let cancelled = false;
@@ -199,6 +200,9 @@ function Thread({ partner }: { partner: string }) {
 
   useWsEvent("new_message", (f) => {
     if (!key || f.sender_username !== partner) return; // another chat
+    if (!f.replay) {
+      setAnimatedIds((prev) => new Set([...prev, String(f.message_id)]));
+    }
     upsert([decryptRow(key, f as unknown as EncryptedRow)]);
     confirmSeen([String(f.message_id)]); // thread is open -> seen right away
   });
@@ -221,6 +225,7 @@ function Thread({ partner }: { partner: string }) {
     if (!key || draft.trim() === "") return;
     const frame = sendEncryptedMessage(partner, encryptMessage(key, draft)); // exact text, not trimmed
     upsert([{ id: frame.message_id, mine: true, text: draft, createdAt: frame.created_at, status: "pending" }]);
+    setAnimatedIds((prev) => new Set([...prev, frame.message_id]));
     setDraft("");
   }
 
@@ -265,6 +270,7 @@ function Thread({ partner }: { partner: string }) {
             <Bubble
               key={m.id}
               m={m}
+              animate={animatedIds.has(m.id)}
               grouped={index > 0 && sameMessageGroup(messages[index - 1], m)}
               showTime={index === messages.length - 1 || !sameMessageGroup(m, messages[index + 1])}
               showStatus={m.mine && (m.id === lastMineId || m.status === "pending")}
