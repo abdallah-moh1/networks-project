@@ -42,12 +42,18 @@ const byTimeThenId = (a: Message, b: Message) =>
 // Laptop: Enter sends, Shift+Enter = new line. Phone: Enter = new line, tap send.
 const isTouch = window.matchMedia("(pointer: coarse)").matches;
 
-const Bubble = memo(function Bubble({ m, showStatus }: { m: Message; showStatus: boolean }) {
+function sameMessageGroup(a: Message, b: Message): boolean {
+  return a.mine === b.mine &&
+    Math.floor(Date.parse(a.createdAt) / 60000) ===
+    Math.floor(Date.parse(b.createdAt) / 60000);
+}
+
+const Bubble = memo(function Bubble({ m, showStatus, showTime }: { m: Message; showStatus: boolean; showTime: boolean }) {
   return (
     <div className={`bubble-row ${m.mine ? "mine" : "theirs"}`}>
       <div className="bubble">{m.text}</div>
       <div className="bubble-meta">
-        <time>{formatClock(m.createdAt)}</time>
+        {showTime && <time>{formatClock(m.createdAt)}</time>}
         {showStatus && <span className={`bubble-status ${m.status}`}>{LABEL[m.status]}</span>}
       </div>
     </div>
@@ -255,8 +261,13 @@ function Thread({ partner }: { partner: string }) {
             <p>Send a message to start the conversation.</p>
           </div>
         ) : (
-          messages.map((m) => (
-            <Bubble key={m.id} m={m} showStatus={m.mine && (m.id === lastMineId || m.status === "pending")} />
+          messages.map((m, index) => (
+            <Bubble
+              key={m.id}
+              m={m}
+              showTime={index === messages.length - 1 || !sameMessageGroup(m, messages[index + 1])}
+              showStatus={m.mine && (m.id === lastMineId || m.status === "pending")}
+            />
           ))
         )}
         <div ref={bottomRef} />
