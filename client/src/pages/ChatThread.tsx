@@ -48,14 +48,14 @@ function sameMessageGroup(a: Message, b: Message): boolean {
     Math.floor(Date.parse(b.createdAt) / 60000);
 }
 
-const Bubble = memo(function Bubble({ m, showStatus, showTime }: { m: Message; showStatus: boolean; showTime: boolean }) {
+const Bubble = memo(function Bubble({ m, showStatus, showTime, grouped }: { m: Message; showStatus: boolean; showTime: boolean; grouped: boolean }) {
   return (
-    <div className={`bubble-row ${m.mine ? "mine" : "theirs"}`}>
+    <div className={`bubble-row ${m.mine ? "mine" : "theirs"} ${grouped ? "grouped" : ""} ${!showTime ? "continues" : ""}`}>
       <div className="bubble">{m.text}</div>
-      <div className="bubble-meta">
+      {(showTime || showStatus) && <div className="bubble-meta">
         {showTime && <time>{formatClock(m.createdAt)}</time>}
         {showStatus && <span className={`bubble-status ${m.status}`}>{LABEL[m.status]}</span>}
-      </div>
+      </div>}
     </div>
   );
 });
@@ -265,6 +265,7 @@ function Thread({ partner }: { partner: string }) {
             <Bubble
               key={m.id}
               m={m}
+              grouped={index > 0 && sameMessageGroup(messages[index - 1], m)}
               showTime={index === messages.length - 1 || !sameMessageGroup(m, messages[index + 1])}
               showStatus={m.mine && (m.id === lastMineId || m.status === "pending")}
             />
