@@ -32,6 +32,15 @@ class ConnectionManager:
                 f"Replacing WebSocket for user {username!r} from {old_client_ip} "
                 f"with a connection from {client_ip}"
             )
+            try:
+                await old_websocket.send_json({
+                    "type": "error",
+                    "error_code": "session_replaced",
+                    "error_detail": "Your account was opened on another device.",
+                })
+            except (OSError, RuntimeError, WebSocketDisconnect):
+                pass
+
             await self.disconnect(
                 username,
                 old_websocket,
@@ -65,7 +74,10 @@ class ConnectionManager:
             )
 
         try:
-            await websocket.close(code=1000, reason=reason)
+            await websocket.close(
+                code=4002 if reason == "Session replaced" else 1000,
+                reason=reason,
+            )
             logger.info(
                 f"Closed WebSocket for user {username!r} from {client_ip}: {reason}"
             )
@@ -75,7 +87,9 @@ class ConnectionManager:
                 f"WebSocket for user {username!r} from {client_ip} was already closed"
             )
 
-        if was_active:
+        from app.utils.http_presence import get_http_online_users
+
+        if was_active and username not in get_http_online_users():
             await self._broadcast_presence_changed(username, False)
 
     async def _broadcast_presence_changed(self, username: str, is_online: bool) -> None:

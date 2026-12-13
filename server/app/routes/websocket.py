@@ -74,6 +74,13 @@ async def websocket_endpoint(
 
             record_ws_frame_in(estimate_json_bytes(message))
 
+            if isinstance(message, dict) and message.get("type") == "send_message":
+                logger.info(
+                    "Encrypted WebSocket message: "
+                    f"nonce={str(message.get('encryption_nonce', ''))[:64]!r}, "
+                    f"ciphertext={str(message.get('ciphertext', ''))[:120]!r}"
+                )
+
             await CommunicationManager.handle_message(
                 username=username,
                 client_ip=client_ip,

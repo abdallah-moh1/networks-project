@@ -59,6 +59,8 @@ if __name__ == "__main__":
         host=HOST,
         port=PORT,
         reload=reload,
+        ws_ping_interval=5,
+        ws_ping_timeout=5,
         access_log=False,
         log_level="error",
     )
