@@ -3,6 +3,7 @@
 
 import { x25519 } from '@noble/curves/ed25519';
 import { hkdf } from '@noble/hashes/hkdf';
+import { scryptAsync } from '@noble/hashes/scrypt';
 import { sha256 } from '@noble/hashes/sha2';
 import { chacha20poly1305 } from '@noble/ciphers/chacha';
 
@@ -86,4 +87,67 @@ export function decryptMessage(key: Uint8Array, nonceB64: string, ciphertextB64:
   const pt = chacha20poly1305(key, fromB64(nonceB64)).decrypt(ct); // throws if tampered or wrong key
   metric('decrypt_ms', performance.now() - t0, { ciphertext_bytes: ct.length });
   return new TextDecoder().decode(pt);
+}
+
+
+// Password-protected private-key backup.
+export async function encryptPrivateKey(
+  privateKey: string,
+  password: string,
+): Promise<string> {
+  const salt = randomBytes(16);
+  const nonce = randomBytes(12);
+  const key = await scryptAsync(password, salt, {
+    N: 131072, r: 8, p: 1, dkLen: 32,
+    maxmem: 256 * 1024 * 1024,
+  });
+  try {
+    const ciphertext = chacha20poly1305(key, nonce)
+      .encrypt(fromB64(privateKey));
+    return JSON.stringify({
+      version: 1,
+      salt: toB64(salt),
+      nonce: toB64(nonce),
+      ciphertext: toB64(ciphertext),
+    });
+  } finally {
+    key.fill(0);
+  }
+}
+
+export async function recoverPrivateKey(
+  backup: string,
+  password: string,
+  expectedPublicKey: string,
+): Promise<string> {
+  const data = JSON.parse(backup);
+  if (data.version !== 1) throw new Error("Unsupported key backup");
+
+  const salt = fromB64(data.salt);
+  const nonce = fromB64(data.nonce);
+  const ciphertext = fromB64(data.ciphertext);
+
+  if (salt.length !== 16 || nonce.length !== 12 ||
+      ciphertext.length !== 48) {
+    throw new Error("Invalid key backup");
+  }
+
+  const key = await scryptAsync(password, salt, {
+    N: 131072, r: 8, p: 1, dkLen: 32,
+    maxmem: 256 * 1024 * 1024,
+  });
+
+  try {
+    const privateKey = chacha20poly1305(key, nonce)
+      .decrypt(ciphertext);
+
+    if (privateKey.length !== 32 ||
+        toB64(x25519.getPublicKey(privateKey)) !== expectedPublicKey) {
+      throw new Error("Recovered key does not match account");
+    }
+
+    return toB64(privateKey);
+  } finally {
+    key.fill(0);
+  }
 }

@@ -27,12 +27,14 @@ class SignupRequest(BaseModel):
     first_name: str = Field(min_length=1, max_length=100)
     last_name: str = Field(min_length=1, max_length=100)
     public_key: str
+    encrypted_private_key: str | None = Field(default=None, max_length=2048)
 
 
 # Login request
 class LoginRequest(BaseModel):
     username: str
     password: str = Field(max_length=128)
+    encrypted_private_key: str | None = Field(default=None, max_length=2048)
 
 
 # Refresh request
@@ -84,15 +86,17 @@ async def signup(body: SignupRequest):
                 password_hash,
                 public_key,
                 first_name,
-                last_name
+                last_name,
+                encrypted_private_key
             )
-            VALUES ($1, $2, $3, $4, $5)
+            VALUES ($1, $2, $3, $4, $5, $6)
             """,
             body.username,
             password_hash,
             body.public_key,
             body.first_name,
             body.last_name,
+            body.encrypted_private_key,
         )
 
     except asyncpg.UniqueViolationError:
@@ -114,7 +118,7 @@ async def login(body: LoginRequest):
 
     user = await get_pool().fetchrow(
         """
-        SELECT username, password_hash, first_name, last_name
+        SELECT username, password_hash, first_name, last_name, public_key, encrypted_private_key
         FROM users
         WHERE username = $1
         """,
@@ -139,7 +143,25 @@ async def login(body: LoginRequest):
             detail="invalid_credentials",
         )
 
+    if body.encrypted_private_key and not user["encrypted_private_key"]:
+        await get_pool().execute(
+            """
+            UPDATE users
+            SET encrypted_private_key = $2
+            WHERE username = $1 AND encrypted_private_key IS NULL
+            """,
+            body.username,
+            body.encrypted_private_key,
+        )
+
+    backup = await get_pool().fetchval(
+        "SELECT encrypted_private_key FROM users WHERE username = $1",
+        body.username,
+    )
+
     return {
+    "public_key": user["public_key"],
+    "encrypted_private_key": backup,
     **generate_tokens(user["username"]),
     "first_name": user["first_name"],
     "last_name": user["last_name"],

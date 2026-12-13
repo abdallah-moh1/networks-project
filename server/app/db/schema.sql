@@ -17,3 +17,7 @@ CREATE TABLE IF NOT EXISTS messages (
     delivered_at TIMESTAMPTZ,
     read_at TIMESTAMPTZ
 );
+
+
+ALTER TABLE users
+ADD COLUMN IF NOT EXISTS encrypted_private_key TEXT;

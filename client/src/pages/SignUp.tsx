@@ -1,7 +1,7 @@
 import { Link, useNavigate } from "react-router-dom";
 import { AuthForm } from "../components/AuthForm";
 import { postJson } from "../lib/api";
-import { generateKeyPair } from "../lib/crypto";
+import { generateKeyPair, encryptPrivateKey } from "../lib/crypto";
 import { savePrivateKey, saveSession } from "../lib/storage";
 
 const FIELDS = [
@@ -21,7 +21,7 @@ export default function SignUp() {
     if (v.password.length < 8) return "Password must contain at least 8 characters.";
     if (v.password !== v.confirm) return "Passwords do not match.";
 
-    // The private key never leaves this phone; only the public key goes to the server.
+    // Only a password-encrypted backup of the private key leaves this device.
     const { privateKey, publicKey } = generateKeyPair();
     const res = await postJson("/api/auth/signup", {
       username,
@@ -29,6 +29,7 @@ export default function SignUp() {
       last_name,
       password: v.password,
       public_key: publicKey,
+      encrypted_private_key: await encryptPrivateKey(privateKey, v.password),
     });
     if (res.status === 409) return "Username already exists.";
     if (!res.ok) return "Registration failed. Check your details.";
