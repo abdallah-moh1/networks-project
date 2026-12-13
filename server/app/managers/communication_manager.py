@@ -63,7 +63,7 @@ class CommunicationManager:
         websocket = connection_manager.get_connection(username)
         message_type = message.get("type", "unknown")
         if websocket is None:
-            logger.warning(
+            logger.debug(
                 f"Cannot send WebSocket message type {message_type!r} to "
                 f"{username!r}: no active connection"
             )

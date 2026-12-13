@@ -1,7 +1,7 @@
 import { LogOut, MessagesSquare, Users } from "lucide-react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { getFullName, logout } from "../lib/storage";
-import { disconnect } from "../lib/ws";
+import { disconnect, getProtocol, setProtocol } from "../lib/ws";
 import { Avatar } from "./Avatar";
 import "../styles/home.css";
 
@@ -33,6 +33,31 @@ export function HomeLayout() {
             <LogOut size={20} strokeWidth={1.6} aria-hidden="true" />
           </button>
         </header>
+
+        <div style={{ padding: "8px 16px" }}>
+          <label style={{ fontSize: "12px" }}>
+            Messaging protocol
+            <select
+              aria-label="Messaging protocol"
+              value={getProtocol()}
+              onChange={(e) =>
+                setProtocol(e.target.value === "http" ? "http" : "ws")
+              }
+              style={{
+                display: "block",
+                width: "100%",
+                marginTop: "5px",
+                padding: "8px",
+                borderRadius: "8px",
+                background: "transparent",
+                color: "inherit",
+              }}
+            >
+              <option value="ws">Protocol A - WebSocket</option>
+              <option value="http">Protocol B - HTTP Polling</option>
+            </select>
+          </label>
+        </div>
 
         <nav className="chats-tabs" aria-label="Main navigation">
           {TABS.map((t) => (

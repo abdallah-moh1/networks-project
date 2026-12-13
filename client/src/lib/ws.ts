@@ -1,8 +1,8 @@
 // client/src/lib/ws.ts — Person 3: resilient WebSocket client
-// One shared connection per phone: 2s auto-reconnect, 10s/20s heartbeat,
+// One shared connection per phone: 2s auto-reconnect, server-managed WebSocket heartbeat,
 // an outbox that survives reloads, and offline sync on every reconnect.
 
-import { refreshAccessToken } from "./api";
+import { refreshAccessToken, apiFetch, postJson } from "./api";
 import {
   getAccessToken,
   getPendingMessages,
@@ -10,6 +10,21 @@ import {
   savePendingMessages,
 } from "./storage";
 
+
+export function getProtocol(): "ws" | "http" {
+  return sessionStorage.getItem("chat_protocol") === "http"
+    ? "http" : "ws";
+}
+
+export function setProtocol(mode: "ws" | "http"): void {
+  disconnect();
+  sessionStorage.setItem("chat_protocol", mode);
+  window.location.reload();
+}
+
+let httpTimer: ReturnType<typeof setTimeout> | undefined;
+let httpGeneration = 0;
+let httpRunning = false;
 
 const RECONNECT_MS = 2_000; // wait 2s between reconnect attempts
 
@@ -51,6 +66,7 @@ let deadTimer: ReturnType<typeof setTimeout> | undefined;
 let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
 
 export function isConnected(): boolean {
+  if (getProtocol() === "http") return authenticated;
   return authenticated && socket?.readyState === WebSocket.OPEN;
 }
 
@@ -62,6 +78,10 @@ function rawSend(frame: object): boolean {
 
 // ---------- 1. connect / reconnect ----------
 export function connect(): void {
+  if (getProtocol() === "http") {
+    startHttp();
+    return;
+  }
   const username = getUsername();
   if (!username) return; // not logged in
   stopped = false;
@@ -103,8 +123,12 @@ const ws = new WebSocket(
     handleFrame(frame);
   };
 
-  ws.onclose = () => {
+  ws.onclose = (event) => {
     if (ws !== socket) return;
+    if (event.code === 4002) {
+      stopped = true;
+      clearTimeout(reconnectTimer);
+    }
     clearHeartbeat();
     authenticated = false;
     socket = null;
@@ -142,6 +166,10 @@ function scheduleReconnect(): void {
 
 // Called on logout: close and stay closed.
 export function disconnect(): void {
+  httpGeneration++;
+  httpRunning = false;
+  clearTimeout(httpTimer);
+  unsentSeen.clear();
   stopped = true;
   clearTimeout(reconnectTimer);
   clearHeartbeat();
@@ -151,7 +179,7 @@ export function disconnect(): void {
   ws?.close();
 }
 
-// ---------- 2. heartbeat: 10s ping, 20s dead ----------
+// ---------- 2. heartbeat: managed by the WebSocket server ----------
 let pingSentAt = 0;
 
 function resetHeartbeat(): void {
@@ -207,7 +235,7 @@ export function sendEncryptedMessage(
     created_at: new Date().toISOString(),
   };
   setPending([...getPending(), frame]);
-  if (isConnected()) sendFrame(frame);
+  if (getProtocol() === "ws" && isConnected()) sendFrame(frame);
   return frame;
 }
 
@@ -234,6 +262,7 @@ const unsentSeen = new Set<string>();
 
 export function confirmSeen(messageIds: string[]): void {
   messageIds.forEach((id) => unsentSeen.add(id));
+  if (getProtocol() === "http") return;
   if (unsentSeen.size === 0 || !isConnected()) return;
   if (rawSend({ type: "confirm_seen", message_ids: [...unsentSeen] })) unsentSeen.clear();
 }
@@ -287,7 +316,8 @@ function handleFrame(frame: ServerFrame): void {
 
     case "error":
       if (frame.error_code === "session_replaced") {
-        stopped = true; // another tab/phone took over: don't fight it
+        stopped = true;
+        clearTimeout(reconnectTimer);
       } else if (frame.error_code === "token_expired") {
         const ws = socket;
         refreshAccessToken() // shared lock: only one refresh even if HTTP also got 401
@@ -297,4 +327,177 @@ function handleFrame(frame: ServerFrame): void {
       break;
   }
   emit(frame);
+}
+
+
+// ---------- Protocol B: HTTP-only messaging ----------
+interface HttpMessage {
+  message_id: string;
+  sender_username: string;
+  recipient_username: string;
+  encryption_nonce: string;
+  ciphertext: string;
+  created_at: string;
+  delivered_at: string | null;
+  read_at: string | null;
+}
+
+function startHttp(): void {
+  const username = getUsername();
+  if (!username || httpRunning) return;
+
+  httpRunning = true;
+  stopped = false;
+  const generation = ++httpGeneration;
+  const received = new Set<string>();
+  let previousOnline = new Set<string>();
+
+  const active = () =>
+    !stopped &&
+    generation === httpGeneration &&
+    getUsername() === username &&
+    getProtocol() === "http";
+
+  async function tick(): Promise<void> {
+    if (!active()) return;
+
+    try {
+      // Retry the persistent outbox with the original message IDs.
+      for (const frame of getPending()) {
+        if (!active()) return;
+
+        const response = await postJson(
+          "/api/messages/send", frame
+        );
+
+        if (!active()) return;
+        if (!response.ok) continue;
+
+        handleFrame(await response.json());
+      }
+
+      const response = await apiFetch("/api/messages/poll");
+
+      if (!response.ok) {
+        throw new Error("HTTP polling failed");
+      }
+
+      const payload: {
+        messages: HttpMessage[];
+        online_usernames: string[];
+      } = await response.json();
+
+      const rows = payload.messages;
+      if (!active()) return;
+
+      if (!authenticated) {
+        authenticated = true;
+        emit({
+          type: "connection_changed",
+          connected: true,
+        });
+      }
+
+      const online = new Set(payload.online_usernames);
+
+      for (const user of online) {
+        if (!previousOnline.has(user)) {
+          emit({
+            type: "presence_changed",
+            username: user,
+            is_online: true,
+          });
+        }
+      }
+
+      for (const user of previousOnline) {
+        if (!online.has(user)) {
+          emit({
+            type: "presence_changed",
+            username: user,
+            is_online: false,
+          });
+        }
+      }
+
+      previousOnline = online;
+
+      for (const row of rows) {
+        if (!active()) return;
+
+        if (row.sender_username === username) {
+          emit({
+            type: "message_stored",
+            message_id: row.message_id,
+          });
+
+          if (row.delivered_at) {
+            emit({
+              type: "message_delivered",
+              message_id: row.message_id,
+            });
+          }
+
+          if (row.read_at) {
+            emit({
+              type: "confirm_seen",
+              message_ids: [row.message_id],
+            });
+          }
+
+          continue;
+        }
+
+        if (!received.has(row.message_id)) {
+          received.add(row.message_id);
+
+          emit({
+            ...row,
+            type: "new_message",
+            replay: Boolean(row.delivered_at),
+          });
+        }
+
+        if (!row.delivered_at) {
+          await postJson("/api/messages/receipt", {
+            type: "confirm_delivery",
+            message_id: row.message_id,
+          });
+        }
+      }
+
+      if (!active()) return;
+
+      const seen = [...unsentSeen];
+
+      if (seen.length > 0) {
+        const receipt = await postJson(
+          "/api/messages/receipt",
+          {
+            type: "confirm_seen",
+            message_ids: seen,
+          },
+        );
+
+        if (receipt.ok && active()) {
+          seen.forEach((id) => unsentSeen.delete(id));
+        }
+      }
+
+    } catch {
+      if (active() && authenticated) {
+        authenticated = false;
+        emit({
+          type: "connection_changed",
+          connected: false,
+        });
+      }
+    } finally {
+      if (active()) {
+        httpTimer = setTimeout(() => void tick(), 1000);
+      }
+    }
+  }
+
+  void tick();
 }

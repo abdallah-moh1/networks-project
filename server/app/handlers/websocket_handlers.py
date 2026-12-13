@@ -3,6 +3,7 @@ from datetime import datetime
 from uuid import UUID
 
 from app.db import get_pool
+from fastapi import HTTPException
 from app.managers.communication_manager import CommunicationManager
 from app.metrics import record_db_handle
 
@@ -63,7 +64,7 @@ class WebsocketHandlers:
         await CommunicationManager.send_json(username, {"type": "sync_complete"})
 
     @staticmethod
-    async def handle_send_message(username: str, message: dict[str, object]) -> None:
+    async def handle_send_message(username: str, message: dict[str, object], http: bool = False) -> None:
         message_id = UUID(str(message["message_id"]))
         recipient_username = str(message["recipient_username"])
         encryption_nonce = str(message["encryption_nonce"])
@@ -131,6 +132,8 @@ class WebsocketHandlers:
             record_db_handle((time.perf_counter() - db_start) * 1000.0)
 
         if error is not None:
+            if http:
+                raise HTTPException(status_code=400, detail=error[0])
             await CommunicationManager.send_error(
                 username,
                 error[0],
@@ -161,7 +164,7 @@ class WebsocketHandlers:
 
     @staticmethod
     async def handle_confirm_delivery(
-        username: str, message: dict[str, object]
+        username: str, message: dict[str, object], http: bool = False
     ) -> None:
         message_id = UUID(str(message["message_id"]))
         db_start = time.perf_counter()
@@ -202,6 +205,8 @@ class WebsocketHandlers:
             record_db_handle((time.perf_counter() - db_start) * 1000.0)
 
         if invalid_receipt:
+            if http:
+                raise HTTPException(status_code=400, detail="invalid_receipt")
             await CommunicationManager.send_error(
                 username,
                 "invalid_receipt",
@@ -217,7 +222,7 @@ class WebsocketHandlers:
             )
 
     @staticmethod
-    async def handle_confirm_seen(username: str, message: dict[str, object]) -> None:
+    async def handle_confirm_seen(username: str, message: dict[str, object], http: bool = False) -> None:
         message_ids = list(
             dict.fromkeys(UUID(str(value)) for value in message["message_ids"])
         )
@@ -274,6 +279,8 @@ class WebsocketHandlers:
             record_db_handle((time.perf_counter() - db_start) * 1000.0)
 
         if invalid_receipt:
+            if http:
+                raise HTTPException(status_code=400, detail="invalid_receipt")
             await CommunicationManager.send_error(
                 username,
                 "invalid_receipt",

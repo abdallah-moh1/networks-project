@@ -1,3 +1,4 @@
+from app.routes.http_messages import router as http_messages_router
 from app.routes.chat_history import router as chat_history_router
 from app.routes.chats import router as chats_router
 from app.routes.health import router as health_router
@@ -16,5 +17,6 @@ api_router.include_router(chats_router)
 api_router.include_router(chat_history_router)
 api_router.include_router(websocket_router)
 api_router.include_router(auth_router)
+api_router.include_router(http_messages_router)
 
 __all__ = ["api_router"]
