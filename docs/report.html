@@ -45,7 +45,7 @@
     }
 
     .doc-meta {
-      font-size: 10.5pt;
+      font-size: 11pt;
       line-height: 1.15;
       color: #334155;
       margin-top: 2px;
@@ -86,7 +86,7 @@
 
     code {
       font-family: Consolas, "Courier New", monospace;
-      font-size: 10pt;
+      font-size: 11pt;
       background: #f3f4f6;
       color: #111827;
       padding: 0 2px;
@@ -97,7 +97,7 @@
       width: 100%;
       border-collapse: collapse;
       margin: 3px 0 4.5px;
-      font-size: 10.5pt;
+      font-size: 11pt;
       line-height: 1.13;
       border-top: 1pt solid #1e3a5f;
       border-bottom: 1pt solid #1e3a5f;
@@ -141,7 +141,7 @@
     }
 
     .chart-caption {
-      font-size: 9.8pt;
+      font-size: 11pt;
       font-weight: 600;
       color: #1e293b;
       margin-top: 1px;
@@ -179,7 +179,7 @@
     <ul>
       <li><strong>Repository Structure:</strong> <code>client/src/</code> (React web app: Login, SignUp, Chats, Discover, ChatThread, Metrics), <code>server/app/</code> (<code>routes/</code>, <code>handlers/</code>, <code>managers/</code>, <code>metrics/</code>, <code>middlewares/</code>, <code>db/</code>, <code>core/</code>), and <code>benchmarks/</code> (async load tester and chart scripts).</li>
       <li><strong>Network and Link Layer (<code>core/config.py</code>, <code>utils/network.py</code>):</strong> The server binds to <code>0.0.0.0:8000</code> so any phone on the same Wi-Fi subnet can connect directly, with inbound TCP <code>8000</code> allowed in Windows Firewall (and personal hotspot or router without AP client isolation). At startup, <code>get_lan_ip()</code> opens a non-routed UDP socket toward <code>8.8.8.8:80</code> and prints <code>http://&lt;LAN_IP&gt;:8000</code> so users do not need to look up the IP manually.</li>
-      <li><strong>Transport Layer and Reliability (<code>routes/websocket.py</code>, <code>handlers/</code>, <code>managers/</code>):</strong> Both HTTP and WebSocket run over TCP on a single <code>asyncio</code> event loop backed by an <code>asyncpg</code> pool (<code>max_size=10</code>). Client-generated UUID v4 <code>message_id</code> values with <code>INSERT ... ON CONFLICT (message_id) DO NOTHING</code> and payload verification prevent duplicates. Messages commit to PostgreSQL before server acknowledgement, and reconnecting clients send <code>sync_request(last_received_at)</code> ordered by <code>(created_at, message_id)</code> to avoid message loss. New logins close the older socket (<code>1000</code>, <code>Session replaced</code>), and disconnect checks <code>active_connections.get(username) is websocket</code> so stale sockets do not mark active users offline.</li>
+      <li><strong>Transport Layer and Reliability (<code>routes/websocket.py</code>, <code>handlers/</code>, <code>managers/</code>):</strong> Both HTTP and WebSocket run over TCP on a single <code>asyncio</code> event loop backed by an <code>asyncpg</code> pool (<code>max_size=10</code>). Client-generated UUID v4 <code>message_id</code> values with <code>INSERT ... ON CONFLICT (message_id) DO NOTHING</code> and payload verification prevent duplicates. Messages commit to PostgreSQL before server acknowledgement, and reconnecting clients send <code>sync_request(last_received_at)</code> ordered by <code>(created_at, message_id)</code> to avoid message loss. New logins close the older socket (<code>4002</code>, <code>Session replaced</code>), and disconnect checks <code>active_connections.get(username) is websocket</code> so stale sockets do not mark active users offline.</li>
     </ul>
 
     <h2>2. Application-Layer Protocols</h2>
@@ -257,7 +257,7 @@
     <ul>
       <li><strong>What it does:</strong> Encrypts all messages on the sender's device so FastAPI and PostgreSQL store and forward only ciphertext and 12-byte nonces, never plaintext.</li>
       <li><strong>How it works and main design decision:</strong> Signup generates an <strong>X25519</strong> keypair (<code>private_key</code> kept in <code>localStorage</code>, 32 B <code>public_key</code> stored on the server). Shared keys are derived per partner using <strong>ECDH + HKDF-SHA256</strong> (<code>csen503-chat-v1</code>), and messages are encrypted with <strong>ChaCha20-Poly1305</strong> AEAD (+16 B auth tag). Using pure-JS libraries avoids Web Crypto's HTTPS restriction on local <code>http://&lt;LAN_IP&gt;</code> URLs.</li>
-      <li><strong>Known limits:</strong> Trust-on-First-Use (TOFU) server public-key lookup has no out-of-band fingerprint check; static keys lack per-message forward secrecy; storing <code>private_key</code> in <code>localStorage</code> assumes origin isolation, and logging into a second device without copying <code>private_key</code> cannot decrypt older ciphertext history.</li>
+      <li><strong>Known limits:</strong> Trust-on-First-Use (TOFU) server public-key lookup has no out-of-band fingerprint check; static keys lack per-message forward secrecy; storing <code>private_key</code> in <code>localStorage</code> assumes origin isolation, and password-protected encrypted private-key backups enable cross-device history recovery. Legacy accounts without backups must first use their original device. Plain HTTP does not protect login credentials against network interception.</li>
     </ul>
 
     <h2>4. Verification and Demo Setup</h2>
@@ -364,5 +364,39 @@
       <li>Pure-JS ChaCha20-Poly1305 E2EE operates over plain LAN HTTP with under 0.2 ms crypto CPU cost and ~34-36% wire size expansion, leaving database I/O rather than encryption as the primary bottleneck.</li>
     </ul>
   </section>
+
+<section>
+<h2>Final Implementation Updates</h2>
+<p>Protocol B now supports independent HTTP messaging through
+<code>POST /api/messages/send</code>,
+<code>GET /api/messages/poll</code>, and
+<code>POST /api/messages/receipt</code>.
+Clients can select either protocol from the interface.
+HTTP polling runs approximately once per second.</p>
+
+<p>Both protocols support encrypted messages, persistent history,
+delivery and seen receipts, offline recovery and duplicate prevention.
+HTTP presence expires after five seconds without polling.</p>
+
+<p>Password-protected private-key backups use scrypt and
+ChaCha20-Poly1305 to enable encrypted history recovery across devices.
+Legacy accounts require an initial backup from their original device.</p>
+
+<p>WebSocket session replacement uses close code 4002.
+The server configures five-second ping intervals and five-second
+ping timeouts. Server logs include encrypted ciphertext and nonces.</p>
+
+<p><strong>Regression results:</strong> 17 of 17 automated browser
+tests passed. Dedicated presence and physical disconnection timing
+tests were not performed. Earlier benchmarks compare WebSocket
+messaging against REST operations rather than the new HTTP
+messaging endpoints.</p>
+
+<p><strong>Limitations:</strong> HTTP polling retrieves full message
+history, presence is maintained in memory, and session replacement
+applies to WebSocket sessions. Plain HTTP is intended for the
+controlled LAN demonstration rather than production deployment.</p>
+</section>
+
 </body>
 </html>
