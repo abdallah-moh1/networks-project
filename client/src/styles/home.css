@@ -111,6 +111,131 @@
     stroke-width: 1.6;
 }
 
+/* Messaging protocol dropdown: a real <select>, so it keeps keyboard, screen
+   reader and phone picker support. */
+.protocol-picker {
+    flex: 0 0 auto;
+    padding: 0 24px 12px;
+}
+
+.protocol-label {
+    display: block;
+    margin-bottom: 8px;
+    color: var(--text-muted);
+    font-size: 13px;
+}
+
+.protocol-field {
+    position: relative;
+}
+
+.protocol-icon,
+.protocol-chevron {
+    position: absolute;
+    top: 50%;
+    pointer-events: none;
+    transform: translateY(-50%);
+}
+
+.protocol-icon {
+    left: 14px;
+    color: #a798f0;
+}
+
+.protocol-chevron {
+    right: 14px;
+    color: var(--text-muted);
+    transition: transform 150ms ease;
+}
+
+.protocol-select {
+    display: block;
+    width: 100%;
+    height: 46px;
+    padding: 0 42px;
+    color: var(--text);
+    color-scheme: dark;
+    font: inherit;
+    text-overflow: ellipsis;
+    background: var(--surface);
+    border: 1px solid #303030;
+    border-radius: 10px;
+    cursor: pointer;
+    -webkit-appearance: none;
+    appearance: none;
+    transition:
+        border-color 150ms ease,
+        background-color 150ms ease;
+}
+
+.protocol-select:hover {
+    background: #2a2a2a;
+    border-color: #454545;
+}
+
+.protocol-select:focus-visible {
+    border-color: var(--accent);
+    outline: 2px solid var(--accent);
+    outline-offset: -1px;
+}
+
+/* Browsers that can style the open list get a matching menu; the others show
+   their own dark system menu. */
+@supports (appearance: base-select) {
+    .protocol-select,
+    .protocol-select::picker(select) {
+        appearance: base-select;
+    }
+
+    .protocol-select {
+        display: flex;
+        align-items: center;
+    }
+
+    .protocol-select::picker-icon {
+        display: none;
+    }
+
+    .protocol-select::picker(select) {
+        margin-top: 6px;
+        padding: 6px;
+        color: var(--text);
+        background: var(--surface);
+        border: 1px solid #3a3a3a;
+        border-radius: 12px;
+        box-shadow: 0 12px 32px rgb(0 0 0 / 45%);
+    }
+
+    .protocol-select option {
+        display: flex;
+        min-height: 42px;
+        align-items: center;
+        padding: 0 12px;
+        border-radius: 8px;
+        cursor: pointer;
+    }
+
+    .protocol-select option:hover,
+    .protocol-select option:focus-visible {
+        background: #333333;
+        outline: 0;
+    }
+
+    .protocol-select option:checked {
+        background: rgb(117 96 216 / 28%);
+    }
+
+    .protocol-select option::checkmark {
+        order: 1;
+        margin-left: auto;
+        color: #a798f0;
+    }
+
+    .protocol-field:has(.protocol-select:open) .protocol-chevron {
+        transform: translateY(-50%) rotate(180deg);
+    }
+}
+
 .chats-tabs {
     display: flex;
     flex: 0 0 62px;
@@ -319,6 +444,11 @@
         padding-left: 20px;
     }
 
+    .protocol-picker {
+        padding-right: 20px;
+        padding-left: 20px;
+    }
+
     .chats-tabs {
         margin-right: 20px;
         margin-left: 20px;
@@ -338,7 +468,9 @@
 
     .chats-icon-button,
     .chats-tab,
-    .conversation-row {
+    .conversation-row,
+    .protocol-select,
+    .protocol-chevron {
         transition: none;
     }
 }

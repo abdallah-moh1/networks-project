@@ -1,4 +1,4 @@
-import { LogOut, MessagesSquare, Users } from "lucide-react";
+import { ChevronDown, LogOut, MessagesSquare, RefreshCw, Users, Zap } from "lucide-react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { getFullName, logout } from "../lib/storage";
 import { disconnect, getProtocol, setProtocol } from "../lib/ws";
@@ -15,6 +15,8 @@ const TABS = [
 export function HomeLayout() {
   const { pathname } = useLocation();
   const { Icon, title, text } = TABS.find((t) => t.to === pathname) ?? TABS[0];
+  const protocol = getProtocol();
+  const ProtocolIcon = protocol === "ws" ? Zap : RefreshCw;
 
   function signOut() {
     disconnect();
@@ -34,29 +36,23 @@ export function HomeLayout() {
           </button>
         </header>
 
-        <div style={{ padding: "8px 16px" }}>
-          <label style={{ fontSize: "12px" }}>
+        <div className="protocol-picker">
+          <label className="protocol-label" htmlFor="messaging-protocol">
             Messaging protocol
+          </label>
+          <div className="protocol-field">
+            <ProtocolIcon className="protocol-icon" size={18} strokeWidth={1.8} aria-hidden="true" />
             <select
-              aria-label="Messaging protocol"
-              value={getProtocol()}
-              onChange={(e) =>
-                setProtocol(e.target.value === "http" ? "http" : "ws")
-              }
-              style={{
-                display: "block",
-                width: "100%",
-                marginTop: "5px",
-                padding: "8px",
-                borderRadius: "8px",
-                background: "transparent",
-                color: "inherit",
-              }}
+              id="messaging-protocol"
+              className="protocol-select"
+              value={protocol}
+              onChange={(e) => setProtocol(e.target.value === "http" ? "http" : "ws")}
             >
               <option value="ws">Protocol A - WebSocket</option>
               <option value="http">Protocol B - HTTP Polling</option>
             </select>
-          </label>
+            <ChevronDown className="protocol-chevron" size={18} strokeWidth={1.8} aria-hidden="true" />
+          </div>
         </div>
 
         <nav className="chats-tabs" aria-label="Main navigation">
