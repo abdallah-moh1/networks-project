@@ -23,7 +23,7 @@
 - **Concurrent Event-Driven I/O:** FastAPI/Uvicorn runs all active WebSocket sessions on a single `asyncio` event loop; async `asyncpg` PostgreSQL pooling ensures slow database or socket operations never block other connected peers.
 - **Zero Message Duplication (Idempotency):** Clients attach a locally generated UUID v4 `message_id` (`newMessageId()`). Server executes `INSERT INTO messages (...) ON CONFLICT (message_id) DO NOTHING`; retries verify field identity and re-emit `message_stored` without duplicate relay.
 - **Zero Loss & Ordering:** `send_message` persists to PostgreSQL *before* acknowledging (`message_stored`) and forwarding (`new_message`). On reconnect, `ws.ts` sends `sync_request(last_received_at)` to replay missed/undelivered rows sorted by `(created_at, message_id)` before flushing any offline `localStorage` outbox messages.
-- **Graceful Disconnect & Single-Session Isolation:** Connecting a new socket for an already-online username replaces the prior socket (`code=1000`, `Reason: Session replaced`). Disconnect cleanup verifies `active_connections.get(username) is websocket` so a stale socket cannot delete or mark offline a newer active connection.
+- **Graceful Disconnect & Single-Session Isolation:** Connecting a new socket for an already-online username notifies it with `session_replaced` and closes the prior socket (`code=4002`, `Reason: Session replaced`) so old tabs halt auto-reconnect. Uvicorn configures `ws_ping_interval=5` and `ws_ping_timeout=5` (dead tabs drop in `<10s`), and disconnect cleanup checks `active_connections.get(username) is websocket` plus 5s-TTL HTTP presence (`http_presence.py`) so stale sockets never mark active users offline.
 
 ---
 
@@ -52,37 +52,38 @@ All application endpoints live under `/api/*`, while non-`/api` browser routes s
   - Connection handshake requires a valid HS256 access JWT in `?token=`; failures close the socket with code `4001`.
   - Incoming frames must conform to strict Pydantic schemas (`extra="forbid", strict=True`); invalid JSON, invalid schemas, or mismatched reused `message_id` payloads trigger an `error` frame (`malformed_frame`).
   - Unknown recipient triggers `unknown_recipient`; invalid/unauthorized delivery or read receipts trigger `invalid_receipt`.
-  - `sync_request` replays undelivered or newer rows ordered by `(created_at, message_id)` and concludes with `sync_complete`; logging in on a new socket replaces the existing socket (`Session replaced`).
+  - Server logs incoming `encryption_nonce`/`ciphertext` on `send_message`, maintains 5s ping/timeout, replays undelivered/newer rows on `sync_request` before `sync_complete`, and replaces duplicate sessions with `session_replaced` + close code `4002`.
 
-### Protocol B: HTTP/REST JSON API (`/api/*`)
+### Protocol B: HTTP/REST JSON API & Independent HTTP Messaging (`/api/*`)
 - **Format & Endpoints:** Stateless UTF-8 JSON (`Content-Type: application/json`):
   - **Auth:** `POST /api/auth/signup`, `POST /api/auth/login`, `POST /api/auth/refresh`
   - **Directory & Keys:** `GET /api/users`, `GET /api/users/{username}/public-key`, `PUT /api/users/me/public-key`
   - **Conversations:** `GET /api/chats`, `GET /api/chats/{username}/history`
+  - **Independent HTTP Messaging:** `POST /api/messages/send`, `GET /api/messages/poll` (~1s poll cadence, 5s HTTP presence TTL), `POST /api/messages/receipt`
   - **Health & Telemetry:** `GET /api/health`, `GET /api/metrics`, `POST /api/metrics/client`, `POST /api/metrics/reset`
 - **Meaning of Each Field:**
   - `username`, `password`, `first_name`, `last_name`: Account identifier, secret password (8-128 chars), and profile display names.
-  - `public_key`: 32-byte Base64 X25519 public key.
+  - `public_key`, `encrypted_private_key`: 32-byte Base64 X25519 public key and optional password-derived `scrypt` (`N=8192`) + `ChaCha20-Poly1305` private-key backup JSON.
   - `access_token`, `refresh_token`, `token_type`: Short-lived (15 min) and long-lived (7 day) HS256 JWTs with `"bearer"` type.
-  - `is_online`: Live O(1) active WebSocket snapshot boolean per user.
-  - `unread_count`, `last_message_at`: Aggregated unread tally and latest conversation timestamp in `/api/chats`.
-  - `delivered_at`, `read_at`: Optional server receipt timestamps returned in `/api/chats/{username}/history`.
+  - `is_online`: Live O(1) active session snapshot boolean per user (uniting WebSocket and 5s HTTP presence).
+  - `unread_count`, `last_message_at`, `online_usernames`: Aggregated unread tally, latest timestamp, and online peer list.
+  - `message_id`, `encryption_nonce`, `ciphertext`, `created_at`, `delivered_at`, `read_at`: Encrypted message metadata and receipt timestamps.
   - `samples`: Array of `{name, value}` telemetry measurements from the browser (`http_rtt_ms`, `server_ack_ms`, `delivery_ack_ms`, `ws_ping_rtt_ms`, `encrypt_ms`, `decrypt_ms`, `plaintext_bytes`, `ciphertext_bytes`).
 - **Rules:**
-  - Protected routes require `Authorization: Bearer <access_token>` (`401` on missing, malformed, expired, or wrong-type token). `/api/auth/*`, `/api/health`, and `/api/metrics*` are unauthenticated.
-  - `signup` rejects invalid 32-byte public keys (`400`), rejects duplicate usernames (`409`), hashes passwords with Argon2, and returns `201` with tokens + names. `login` and `refresh` return `200` on success or `401` on invalid credentials/tokens.
-  - Missing peers return `404`; invalid schemas or client telemetry batches exceeding `500` samples fail Pydantic validation (`422`).
+  - Protected routes require `Authorization: Bearer <access_token>` (`401` on missing, malformed, expired, or wrong-type token). `/api/auth/*`, `/api/health`, `/api/users/{u}/public-key`, and `/api/metrics*` are unauthenticated.
+  - `signup` rejects invalid 32-byte public keys (`400`), rejects duplicate usernames (`409`), hashes passwords with Argon2, and returns `201`. `login` and `refresh` return `200` (with `public_key` + `encrypted_private_key` on login) or `401`.
+  - Independent HTTP messaging (`/api/messages/*`) uses Bearer auth, validates payloads identically to WebSockets (`400` on errors), logs ciphertext/nonce on `/send`, and refreshes 5s HTTP presence on `/poll`. Missing peers return `404`; telemetry batches exceeding `500` samples fail validation (`422`).
 
-### How Protocol A (WebSockets) and Protocol B (HTTP/REST) Differ
-| Aspect | Protocol A: WebSockets (`/api/ws`) | Protocol B: HTTP/REST (`/api/*`) |
+### How Protocol A (WebSockets) and Protocol B (HTTP/REST & Polling) Differ
+| Aspect | Protocol A: WebSockets (`/api/ws`) | Protocol B: HTTP/REST & Polling (`/api/*`) |
 | --- | --- | --- |
-| **Transport & State** | Persistent full-duplex TCP stream (HTTP `101` upgrade); stateful session map | Stateless request/response transactions; no server session state |
-| **Framing & Push** | Minimal WS frames (~2-6 B); instant bidirectional server push without polling | Full HTTP headers per request; strictly client-initiated |
-| **Auth & Error Rules** | `?token=` JWT on handshake (`4001` close); strict frames + JSON `error` | `Bearer` header per request; HTTP status codes (`200`/`201`/`400`/`401`/`404`/`409`/`422`) |
-| **Role in System** | Real-time E2EE relay, delivery/seen ACKs, offline sync, live presence updates | Auth/refresh, Discover directory, X25519 key fetch, history, telemetry batches |
+| **Transport & State** | Persistent full-duplex TCP stream (HTTP `101` upgrade); stateful session map | Stateless request/response transactions; no session socket; 5s TTL HTTP presence map |
+| **Framing & Push** | Minimal WS frames (~2-6 B); instant bidirectional server push + 5s heartbeat | Full HTTP headers per call; client-initiated (~1s `/api/messages/poll` loop) |
+| **Auth & Error Rules** | `?token=` JWT on handshake (`4001` close); `4002` replace; strict JSON `error` | `Bearer` header per request; HTTP codes (`200`/`201`/`400`/`401`/`404`/`409`/`422`) |
+| **Role in System** | Real-time E2EE relay, delivery/seen ACKs, `sync_request`, live presence push | Auth/refresh, directory, keys, history, metrics batches, plus full independent HTTP chat mode |
 
 ### Full-Stack Telemetry Pipeline (`server/app/metrics/`, `middlewares/metrics.py`, `client/src/lib/metrics.ts`)
-- **Server Collector:** Thread-safe `MetricsCollector` uses bounded `deque(maxlen=1000)` series (constant memory), Type-7 `p50`/`p95` percentiles, a 10s rolling WebSocket throughput window (`msgs/s`, `bytes/s`), a 100-route HTTP cap (`"OTHER"` overflow), and reads `connections.active` directly from `ConnectionManager`.
+- **Server Collector:** Thread-safe `MetricsCollector` uses bounded `deque(maxlen=1000)` series (constant memory), Type-7 `p50`/`p95` percentiles, a 10s rolling WebSocket throughput window (`msgs/s`, `bytes/s`), a 100-route HTTP cap (`"OTHER"` overflow), and reads `connections.active` from unified WS + 5s HTTP presence (`get_online_usernames()`).
 - **Pure-ASGI Middleware:** `MetricsMiddleware` wraps ASGI `send` directly to capture exact status code, latency (`time.perf_counter()`), and response bytes while skipping `/api/metrics*` and `/metrics*` (preventing dashboard self-pollution) and collapsing parameterized routes + `/assets/*`.
 - **Client Reporter & UI:** Browser hooks (`setApiMetricHook`, `setCryptoMetricHook`, `setWsMetricHook`) buffer up to 500 samples in memory and flush every `5s` (`keepalive: true` on tab hide) to `/api/metrics/client`; `/metrics` polls `/api/metrics` every `1.5s` with Pause, race-safe Reset, and JSON/CSV export.
 
@@ -99,29 +100,30 @@ All application endpoints live under `/api/*`, while non-`/api` browser routes s
 - **Known Limits:**
   - Stateless JWTs have no server-side revocation/blocklist table; stolen access tokens remain valid until their 15-minute expiry.
   - Requires a local PostgreSQL instance on the server laptop; losing the DB volume loses account records and server-stored message history.
-  - Missing database index on `(sender_username, recipient_username, created_at)` means large message tables perform sequential scans at scale.
+  - Missing database index on `(sender_username, recipient_username, created_at)` means large message tables perform sequential scans at scale, and HTTP polling currently returns the user's full history on each poll.
 
 ### Extra Feature 2: End-to-End Encryption (`client/src/lib/crypto.ts`)
-- **What It Does:** Ensures plaintext messages are encrypted on the sender's device and decrypted only on the recipient's device; the FastAPI server and PostgreSQL database store only nonces and ciphertext.
+- **What It Does:** Ensures plaintext messages are encrypted on the sender's device and decrypted only on the recipient's device; the FastAPI server logs and PostgreSQL database store/relay only nonces and ciphertext.
 - **How It Works & Main Design Decisions:**
   - Generates an **X25519** keypair on signup (`private_key` kept in browser `localStorage`, 32-byte `public_key` uploaded to PostgreSQL).
+  - Backs up the private key using password-derived **scrypt** (`N=8192`, `r=8`, `p=1` — mobile-safe ~8 MiB RAM) + **ChaCha20-Poly1305** in `users.encrypted_private_key`, verified against `public_key` on a second device to recover full encrypted message history across devices.
   - Derives per-partner shared keys via **X25519 ECDH + HKDF-SHA256** (`info="csen503-chat-v1"`), cached in memory (`partner:publicKey`).
   - Encrypts UTF-8 payloads with **ChaCha20-Poly1305 AEAD** using a fresh CSPRNG 12-byte nonce (`crypto.getRandomValues`) and 16-byte authentication tag per message.
   - Implemented with pure-JS audited `@noble/curves` + `@noble/ciphers` instead of Web Crypto (`crypto.subtle`) because browsers disable `crypto.subtle` on insecure plain `http://<LAN_IP>` origins.
 - **Known Limits:**
   - **Trust-On-First-Use (TOFU) Key Directory:** Public keys are served by the central server without out-of-band safety-number/QR verification; a compromised server could substitute a key.
-  - **No Forward Secrecy Ratchet:** A single static X25519 keypair protects a thread until rotated; compromising a device's `localStorage` exposes `private_key` (which also leaves keys readable to XSS on the same origin).
-  - Switching browsers/devices without migrating `private_key` prevents decrypting prior ciphertext history.
+  - **No Forward Secrecy Ratchet:** A single static X25519 keypair protects a thread until rotated; compromising a device's `localStorage` exposes `private_key` (readable to same-origin XSS).
+  - **Legacy Backup & Plain HTTP Scope:** Legacy accounts created without an encrypted backup must log in once on their original device to upload their backup; plain LAN HTTP does not shield login credentials on untrusted networks.
 
 ---
 
 ## 4. Verification & Performance Evaluation (Real Benchmarked Results)
 
-- **Automated & Live E2E Verification (`31/31` passing + Live PostgreSQL 16.2 E2E):**
+- **Automated & Live E2E Verification (`31/31` unit/benchmark + `17/17` browser E2E):**
   - `server/tests/` (`20/20`): `GET /api/users` auth + O(1) online mapping, bounded `deque` eviction, Type-7 percentiles, 10s throughput decay, pure-ASGI `/assets/*` & parameterized route collapsing, `/metrics` self-exclusion, Pydantic batch validation, reset behavior.
   - `benchmarks/test_benchmarks.py` (`11/11`): Real loopback FastAPI/Uvicorn WebSocket + HTTP benchmarks (`token` JWT mode & `query` mode), socket-leak cleanup, error fast-exit, duplicate checks, and 200-DPI PNG chart rendering.
-  - Client TypeScript/production build (`tsc -b && vite build`, `vite v8.3.8`) passes cleanly in `3.33s`.
-  - Live E2E test on `http://172.16.0.2:8000` with Uvicorn `--prod` + real `PostgreSQL 16.2`: verified wrong-password `401`, `/api/auth/refresh`, `/api/users` live presence, Arabic + special characters (quotes, braces, pipe, backslash, literal `\n` and `\t`, multiline), `message_stored` / `message_delivered` / `confirm_seen` / `sync_request`, and verified PostgreSQL `messages` stores only ciphertext and nonces (no plaintext).
+  - `client/qa-extended.mjs` (`17/17` Playwright E2E, requires Playwright + Chromium): Verifies WebSocket chat, independent HTTP polling chat, mixed WS/HTTP chat, 2nd-device key recovery, offline recovery, duplicate prevention, and `4002` WS session replacement (`client` TypeScript + Vite build passes in `0.6s`).
+  - Live PostgreSQL 16.2 E2E smoke checks verified wrong-password `401`, `/api/auth/refresh`, `/api/users` + `/api/chats` profile/online fields, `/api/messages/*` HTTP messaging + unified active presence, Arabic + special characters (quotes, braces, pipe, backslash, literal `\n` and `\t`, multiline), `encrypted_private_key` roundtrip, and ciphertext-only DB storage.
 
 ### Metric 1: Concurrency Scalability (`2, 10, 25, 50` Clients on `172.16.0.2:8000`)
 - **Setup:** Single-host LAN NIC (`0 m`), Uvicorn `--prod` + PostgreSQL 16.2, `benchmarks/load_test.py --auth-mode token`, `20 msgs/client`, `128 B` plaintext (`144 B` ChaCha20-Poly1305 ciphertext + `12 B` nonce) over `/api/ws?token=<JWT>` (`benchmarks/results/benchmark_lan-scalability_20261211T172608Z.json`, `benchmarks/results/charts/report_fig1_scalability.png`).
@@ -135,19 +137,20 @@ All application endpoints live under `/api/*`, while non-`/api` browser routes s
 
 - **Explanation:** Throughput peaks at **246.2 msg/s** (10 clients) and holds **~241.1 msg/s** (`250.3 KB/s` total server WS wire bandwidth) up to 50 concurrent burst senders as PostgreSQL transactional inserts saturate the 10-connection `asyncpg` pool (`max_size=10`), increasing queue wait linearly while keeping **0% loss/duplication** and `0.22-0.30 ms` `ws_send_ms`.
 
-### Metric 2: Application-Layer Protocol Comparison (WebSocket vs. HTTP/REST)
-- **Setup:** Sequential benchmarks (`n = 50` samples per operation after 2 warmups, `0 m` on `172.16.0.2:8000`, real PostgreSQL 16.2) comparing persistent WebSocket frames (`128 B` E2EE, `400 B` JSON) against keep-alive HTTP/REST calls (`benchmarks/results/protocol_comparison.json`, `benchmarks/results/charts/report_fig2_protocol_e2ee.png`).
+### Metric 2: Application-Layer Protocol Comparison (WebSocket Chat vs. HTTP Chat)
+- **Setup:** Sequential apples-to-apples benchmarks (`n = 50` samples/op after 2 warmups, `192.168.1.2:8000`, Uvicorn `--prod` + real `PostgreSQL 16.2`, `128 B` E2EE frames) plus `n = 15` 2-client asynchronous 1s HTTP polling E2E runs (`benchmarks/results/protocol_comparison.json`, `benchmarks/results/charts/report_fig2_protocol_e2ee.png`).
 
-| Protocol & Operation (`n = 50`) | Avg (ms) | p50 (ms) | p95 (ms) | Work / Payload Performed |
+| Protocol & Chat Operation (`128 B` E2EE) | Avg (ms) | p50 (ms) | p95 (ms) | Work / Payload Performed |
 | --- | ---: | ---: | ---: | --- |
-| **WS:** `send_message -> message_stored` | 5.66 | 5.47 | 7.09 | 400 B frame; PostgreSQL `INSERT` + ACK |
-| **WS:** `send_message -> message_delivered` | 10.63 | 10.38 | 12.69 | 2-client E2E relay + `delivered_at` DB update |
-| **HTTP:** `GET /api/health` | 10.31 | 7.37 | 17.11 | 15 B JSON; no DB, HTTP header parse per call |
-| **HTTP:** `POST /api/auth/refresh` | 18.07 | 18.23 | 21.32 | Refresh token verify + DB check + JWT sign |
-| **HTTP:** `GET /api/users` | 21.52 | 21.44 | 24.52 | Bearer JWT + PostgreSQL 49-user dir + O(1) presence |
-| **HTTP:** `GET /api/chats/bench_user_2/history` | 30.51 | 29.60 | 36.80 | 48,201 B JSON (100 persisted E2EE rows) |
+| **WS:** `send_message -> message_stored` (`n=50`) | 0.86 | 0.76 | 1.28 | 397 B WS frame; PostgreSQL `INSERT` + ACK |
+| **WS:** `send_message -> message_delivered` (`n=50`) | 1.59 | 1.44 | 2.10 | 2-client instant push + `delivered_at` DB update |
+| **HTTP:** `POST /api/messages/send` (`n=50`) | 3.15 | 3.15 | 3.61 | 397 B JSON + Bearer JWT + HTTP headers + `INSERT` |
+| **HTTP:** `POST /api/messages/receipt` (`n=50`) | 3.06 | 3.03 | 3.50 | Bearer JWT + `confirm_delivery` PostgreSQL `UPDATE` |
+| **HTTP:** `GET /api/messages/poll` (`n=50`) | 3.77 | 3.79 | 4.28 | ~38.5 KB JSON (full history + 5s presence touch) |
+| **HTTP:** E2E Cycle (0s poll wait, `n=50`) | 13.74 | 13.70 | 15.27 | `POST /send` + `GET /poll` + `POST /receipt` + sender `poll` |
+| **HTTP:** E2E Delivery (1s poll loop, `n=15`) | 719.94 | 738.94 | 852.75 | 2-client 1.0s async polling loop (min 571.4 / max 860.6 ms) |
 
-- **Explanation:** Persistent WebSocket persist+ACK (`5.66 ms`) is **1.82x faster** than empty HTTP `/api/health` (`10.31 ms`) and **3.80x faster** than `GET /api/users` (`21.52 ms`), because WebSockets authenticate once at handshake (`4001` guard) and avoid repeated HTTP header serialization and per-request Bearer JWT DB checks.
+- **Explanation:** Writing an identical 128 B E2EE message over persistent WebSockets (`0.86 ms`) is **3.68x faster** than HTTP `POST /api/messages/send` (`3.15 ms`) because WebSockets authenticate once at handshake (`4001`) and skip per-request HTTP header parsing and Bearer verification. End-to-end WS delivery (`1.59 ms`) is **8.64x faster** than an unthrottled HTTP E2E cycle (`13.74 ms`) and **~453x faster** than the live 1s HTTP polling loop (`719.94 ms` avg) due to instant server push rather than waiting on a client poll interval. Dedicated physical Wi-Fi disconnection timing was not separately benchmarked.
 
 ### Metric 3: Additional Feature Comparison (E2EE ChaCha20-Poly1305 vs. Plaintext Overhead)
 - **Setup:** Real `@noble/curves@1.9.7` + `@noble/ciphers@1.3.0` + `@noble/hashes@1.8.0` benchmarks (`n = 50` per payload size `64-1024 B` after 20 warmups) + `200` client telemetry samples verified via `POST /api/metrics/client` + live WS+PostgreSQL delivery (`n = 50`) for `128 B` vs. `1024 B` (`benchmarks/results/e2ee_benchmark.json`).
@@ -163,10 +166,4 @@ All application endpoints live under `/api/*`, while non-`/api` browser routes s
 - **Explanation:** Per-message AEAD compute averages **0.11-0.19 ms** (`encrypt + decrypt`), under **2.2%** of the ~9 ms end-to-end WebSocket + PostgreSQL delivery RTT, and shows no measurable latency penalty between `128 B` (`9.03 ms`) and `1024 B` (`8.57 ms`) frames despite `+33.87%` to `+36.09%` Base64 + 12 B nonce + 16 B Poly1305 tag expansion.
 
 
-## Independent Messaging Protocols & Final Improvements
 
-- **Selectable Dual Messaging Modes (`HomeLayout.tsx`, `client/src/lib/ws.ts`):** Clients can switch live between **Protocol A (WebSockets)** and **Protocol B (HTTP polling)** from the sidebar, and users on different protocols message each other seamlessly.
-- **Independent HTTP Messaging (`server/app/routes/http_messages.py`, `utils/http_presence.py`):** Implements `POST /api/messages/send`, `GET /api/messages/poll` (~1s poll cadence), and `POST /api/messages/receipt`, sharing encrypted storage, UUID v4 idempotency, receipts, and offline recovery while uniting WebSocket and 5s-TTL HTTP online presence (`online_users.py`).
-- **WebSocket Session & Heartbeat Tuning:** Server runs `ws_ping_interval=5` / `ws_ping_timeout=5` so sudden disconnects drop within 10s, replaces duplicate sessions with close code `4002` (`Session replaced`, preventing reconnect loops), and logs incoming `encryption_nonce` / `ciphertext` fields.
-- **Cross-Device Key Recovery (`client/src/lib/crypto.ts`, `server/app/routes/auth.py`):** Signup/login wraps the user's X25519 private key in a password-derived `scrypt` (`N=8192`) + `ChaCha20-Poly1305` backup (`users.encrypted_private_key`) and verifies it against `public_key` on a new device; legacy accounts without a backup must log in once on their original device.
-- **Extended Browser Regression Suite (`client/qa-extended.mjs`):** `17/17` Playwright E2E browser checks verify both protocols, mixed WS/HTTP chat, cross-device history recovery, offline recovery, duplicate prevention, and `4002` session replacement (requires Playwright + Chromium installed; dedicated HTTP presence/physical-disconnect timing was not separately benchmarked, and HTTP polling fetches full message history).

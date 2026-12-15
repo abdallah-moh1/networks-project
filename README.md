@@ -7,12 +7,12 @@ A real-time, end-to-end encrypted messaging web application built for **CSEN 503
 ## Key Features & Protocols
 
 - **Two Application-Layer Protocols:**
-  - **WebSockets (`/api/ws?token=<JWT>`):** Full-duplex persistent TCP transport for instant chat relay, delivery/seen receipts, offline sync replay, heartbeat ping/pong, and live online/offline presence.
-  - **HTTP/REST (`/api/*`):** Stateless JSON API for signup/login/JWT refresh, registered user directory (`GET /api/users`), X25519 public-key exchange, persisted chat history, and open telemetry endpoints.
+  - **WebSockets (`/api/ws?token=<JWT>`):** Full-duplex persistent TCP transport for instant E2EE relay, delivery/seen receipts, offline sync replay, 5s server heartbeat ping/timeout, `4002` session replacement, and live online/offline presence.
+  - **HTTP/REST & Independent HTTP Messaging (`/api/*`):** Stateless JSON API for signup/login/JWT refresh, registered user directory (`GET /api/users`), X25519 public-key exchange, chat history, open telemetry endpoints, and full HTTP chat mode (`POST /api/messages/send`, `GET /api/messages/poll` ~1s, `POST /api/messages/receipt`, 5s HTTP presence) selectable from the UI.
 - **Extra Feature 1 - User Authentication & Persistent Storage (PostgreSQL):**
   - Argon2 password hashing (`argon2-cffi`), short-lived HS256 JWT access tokens (15 min) + 7-day refresh tokens, and persistent `users` & `messages` tables (`asyncpg`) enabling cross-device login and server-restart durability.
 - **Extra Feature 2 - End-to-End Encryption (`@noble/curves` + `@noble/ciphers`):**
-  - Client-side **X25519** keypair generation + **HKDF-SHA256** shared key derivation + **ChaCha20-Poly1305** AEAD (12-byte random nonce + 16-byte authentication tag per message), running purely in JS so plain LAN `http://` works seamlessly.
+  - Client-side **X25519** keypair generation + **HKDF-SHA256** shared key derivation + **ChaCha20-Poly1305** AEAD (12-byte random nonce + 16-byte authentication tag per message), plus password-derived `scrypt` (`N=8192`) private-key backups for cross-device history recovery over plain LAN `http://`.
 - **Live Telemetry & Wi-Fi Benchmarking:**
   - Bounded server/client telemetry collector with live auto-polling `/metrics` dashboard (Pause/Resume, Reset, JSON/CSV export) and an `asyncio` multi-client load tester + chart generator (`benchmarks/`).
 
@@ -37,8 +37,8 @@ networks-project/
 │   │   ├── managers/           # ConnectionManager & CommunicationManager
 │   │   ├── metrics/            # Bounded rolling-window collector & timing hooks
 │   │   ├── middlewares/        # Pure-ASGI HTTP timing & logging middlewares
-│   │   ├── routes/             # /api/auth, /api/users, /api/chats, /api/metrics, /api/ws
-│   │   └── utils/              # LAN IPv4 discovery, online user lookup, logger
+│   │   ├── routes/             # /api/auth, /api/users, /api/chats, /api/messages, /api/metrics, /api/ws
+│   │   └── utils/              # LAN IPv4 discovery, online user lookup, HTTP presence, logger
 │   ├── tests/                  # Unit & ASGI middleware tests
 │   └── README.md               # Detailed HTTP & WebSocket protocol specification
 ├── benchmarks/                 # Multi-client asyncio load tester & PNG chart generator
@@ -184,9 +184,4 @@ cd client && npm run build
 - **HTTP & WebSocket Wire Reference:** [server/README.md](server/README.md)
 
 
-## Independent Messaging Protocols & Regression Suite
-
-- **Dual Messaging Modes (`HomeLayout.tsx`, `client/src/lib/ws.ts`):** Users can switch between **Protocol A (WebSockets)** and **Protocol B (HTTP polling)** in the UI while messaging peers on either protocol.
-- **HTTP Messaging Endpoints (`server/app/routes/http_messages.py`):** `POST /api/messages/send`, `GET /api/messages/poll` (~1s poll), and `POST /api/messages/receipt`, sharing E2EE, UUID deduplication, receipts, offline recovery, and 5s in-memory HTTP presence (`utils/http_presence.py`).
-- **WebSocket & Key Recovery Updates:** Uses 5s server ping interval/timeout, close code `4002` for session replacement, encrypted nonce/ciphertext server logs, and password-derived `scrypt` (`N=8192`) + `ChaCha20-Poly1305` key backups (`users.encrypted_private_key`) for cross-device history recovery (legacy accounts without backups first log in on their original device).
-- **Extended Browser Regression (`client/qa-extended.mjs`):** Run `node qa-extended.mjs` from `client/` against a running server (requires Playwright + Chromium); passes **17/17** E2E tests across both protocols. *(Note: Earlier `benchmarks/` results compare WebSockets vs. REST endpoints; plain LAN HTTP is intended for controlled local demo environments.)*
+- **Independent Browser Regression (`client/qa-extended.mjs`):** Run `node qa-extended.mjs` from `client/` against a running server (requires Playwright + Chromium); passes **17/17** E2E tests covering both protocols, mixed WS/HTTP chat, cross-device recovery, offline recovery, duplicates, and `4002` session replacement. *(Note: `benchmarks/` compares WS chat vs. HTTP chat and REST operations; plain LAN HTTP is intended for controlled local demo environments.)*
