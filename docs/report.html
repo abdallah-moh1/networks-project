@@ -6,7 +6,7 @@
   <style>
     @page {
       size: A4 portrait;
-      margin: 8mm 10.5mm;
+      margin: 7.5mm 10mm;
     }
 
     * {
@@ -18,7 +18,7 @@
     body {
       font-family: Calibri, Arial, sans-serif;
       font-size: 11pt;
-      line-height: 1.15;
+      line-height: 1.13;
       color: #111827;
       background: #ffffff;
     }
@@ -34,8 +34,8 @@
 
     .doc-header {
       border-bottom: 1.5pt solid #1e3a5f;
-      padding-bottom: 4px;
-      margin-bottom: 6px;
+      padding-bottom: 3.5px;
+      margin-bottom: 5px;
     }
 
     .doc-title {
@@ -45,10 +45,10 @@
     }
 
     .doc-meta {
-      font-size: 11pt;
-      line-height: 1.15;
+      font-size: 10.5pt;
+      line-height: 1.13;
       color: #334155;
-      margin-top: 2px;
+      margin-top: 1.5px;
     }
 
     .doc-meta strong {
@@ -60,24 +60,24 @@
       font-weight: 700;
       color: #1e3a5f;
       border-bottom: 1pt solid #cbd5e1;
-      padding-bottom: 1.5px;
-      margin: 6px 0 3px;
+      padding-bottom: 1px;
+      margin: 5px 0 2.5px;
     }
 
     h3 {
       font-size: 11pt;
       font-weight: 700;
       color: #1e293b;
-      margin: 4px 0 1.5px;
+      margin: 3.5px 0 1.5px;
     }
 
     ul {
-      padding-left: 16px;
-      margin-bottom: 3px;
+      padding-left: 15px;
+      margin-bottom: 2.5px;
     }
 
     li {
-      margin-bottom: 1.6px;
+      margin-bottom: 1.4px;
     }
 
     li strong {
@@ -86,7 +86,7 @@
 
     code {
       font-family: Consolas, "Courier New", monospace;
-      font-size: 11pt;
+      font-size: 9.8pt;
       background: #f3f4f6;
       color: #111827;
       padding: 0 2px;
@@ -96,9 +96,9 @@
     table {
       width: 100%;
       border-collapse: collapse;
-      margin: 3px 0 4.5px;
-      font-size: 11pt;
-      line-height: 1.13;
+      margin: 2.5px 0 4px;
+      font-size: 10.3pt;
+      line-height: 1.12;
       border-top: 1pt solid #1e3a5f;
       border-bottom: 1pt solid #1e3a5f;
     }
@@ -106,7 +106,7 @@
     th,
     td {
       border-bottom: 0.5pt solid #cbd5e1;
-      padding: 2px 5px;
+      padding: 1.8px 4.5px;
       text-align: left;
       vertical-align: top;
     }
@@ -122,26 +122,26 @@
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 6px;
-      margin: 3.5px 0 4px;
+      margin: 3px 0 3.5px;
     }
 
     .chart-box {
       border: 0.75pt solid #cbd5e1;
-      padding: 3px 4px 2px;
+      padding: 2.5px 4px 2px;
       text-align: center;
       background: #ffffff;
     }
 
     .chart-box img {
       width: 100%;
-      max-height: 34mm;
+      max-height: 33mm;
       object-fit: contain;
       display: block;
       margin: 0 auto;
     }
 
     .chart-caption {
-      font-size: 11pt;
+      font-size: 9.6pt;
       font-weight: 600;
       color: #1e293b;
       margin-top: 1px;
@@ -151,7 +151,7 @@
       body {
         max-width: 210mm;
         margin: 12px auto;
-        padding: 8mm 10.5mm;
+        padding: 7.5mm 10mm;
         box-shadow: 0 2px 12px rgba(0, 0, 0, 0.12);
       }
 
@@ -177,93 +177,93 @@
 
     <h2>1. System Architecture and IP Stack Decisions</h2>
     <ul>
-      <li><strong>Repository Structure:</strong> <code>client/src/</code> (React web app: Login, SignUp, Chats, Discover, ChatThread, Metrics), <code>server/app/</code> (<code>routes/</code>, <code>handlers/</code>, <code>managers/</code>, <code>metrics/</code>, <code>middlewares/</code>, <code>db/</code>, <code>core/</code>), and <code>benchmarks/</code> (async load tester and chart scripts).</li>
-      <li><strong>Network and Link Layer (<code>core/config.py</code>, <code>utils/network.py</code>):</strong> The server binds to <code>0.0.0.0:8000</code> so any phone on the same Wi-Fi subnet can connect directly, with inbound TCP <code>8000</code> allowed in Windows Firewall (and personal hotspot or router without AP client isolation). At startup, <code>get_lan_ip()</code> opens a non-routed UDP socket toward <code>8.8.8.8:80</code> and prints <code>http://&lt;LAN_IP&gt;:8000</code> so users do not need to look up the IP manually.</li>
-      <li><strong>Transport Layer and Reliability (<code>routes/websocket.py</code>, <code>handlers/</code>, <code>managers/</code>):</strong> Both HTTP and WebSocket run over TCP on a single <code>asyncio</code> event loop backed by an <code>asyncpg</code> pool (<code>max_size=10</code>). Client-generated UUID v4 <code>message_id</code> values with <code>INSERT ... ON CONFLICT (message_id) DO NOTHING</code> and payload verification prevent duplicates. Messages commit to PostgreSQL before server acknowledgement, and reconnecting clients send <code>sync_request(last_received_at)</code> ordered by <code>(created_at, message_id)</code> to avoid message loss. New logins close the older socket (<code>4002</code>, <code>Session replaced</code>), and disconnect checks <code>active_connections.get(username) is websocket</code> so stale sockets do not mark active users offline.</li>
+      <li><strong>Repository Structure:</strong> <code>client/src/</code> (React web app: Login, SignUp, Chats, Discover, ChatThread, Metrics), <code>server/app/</code> (<code>routes/</code>, <code>handlers/</code>, <code>managers/</code>, <code>metrics/</code>, <code>middlewares/</code>, <code>db/</code>, <code>core/</code>), and <code>benchmarks/</code> (load tester and chart scripts).</li>
+      <li><strong>Network and Link Layer (<code>core/config.py</code>, <code>utils/network.py</code>):</strong> Server binds to <code>0.0.0.0:8000</code> so LAN phones connect directly (Windows Firewall TCP <code>8000</code> open; AP/client isolation off). <code>get_lan_ip()</code> opens a non-routed UDP socket to <code>8.8.8.8:80</code> to print <code>http://&lt;LAN_IP&gt;:8000</code> at startup.</li>
+      <li><strong>Transport Layer and Reliability (<code>routes/websocket.py</code>, <code>handlers/</code>, <code>managers/</code>):</strong> Both protocols run over TCP on a single <code>asyncio</code> event loop with an <code>asyncpg</code> pool (<code>max_size=10</code>). Client-generated UUID v4 <code>message_id</code> values with <code>INSERT ... ON CONFLICT (message_id) DO NOTHING</code> and payload verification prevent duplicates; PostgreSQL commits before acknowledgement; outbox + <code>sync_request</code>/HTTP polling recover offline gaps ordered by <code>(created_at, message_id)</code>. Uvicorn uses <code>ws_ping_interval=5s</code> / <code>ws_ping_timeout=5s</code> (&lt;10s dead-socket drop); duplicate WS logins close the prior socket (<code>4002</code>, <code>Session replaced</code>) without auto-reconnect; disconnect guards <code>active_connections.get(u) is ws</code> and HTTP presence (5s TTL).</li>
     </ul>
 
     <h2>2. Application-Layer Protocols</h2>
     <ul>
-      <li><strong>Endpoint Routing:</strong> All REST and WebSocket traffic uses <code>/api/*</code>, while other browser paths serve the built React frontend through <code>mount_frontend()</code>.</li>
+      <li><strong>Routing &amp; Protocol Selection:</strong> API endpoints sit under <code>/api/*</code> while UI routes serve the React SPA via <code>mount_frontend()</code>. Clients can switch between Protocol A (WebSockets) and Protocol B (HTTP messaging) from the sidebar while remaining interoperable across peers.</li>
     </ul>
 
     <h3>2.1 Protocol A: WebSockets (<code>/api/ws?token=&lt;JWT&gt;</code>)</h3>
     <ul>
-      <li><strong>Format and Message Types:</strong> Full-duplex UTF-8 JSON frames validated by strict Pydantic v2 models (<code>extra="forbid", strict=True</code> in <code>websocket_messages.py</code>). Client-to-server types: <code>send_message</code>, <code>confirm_delivery</code>, <code>confirm_seen</code>, <code>sync_request</code>. Server-to-client types: <code>authenticated</code>, <code>presence_changed</code>, <code>message_stored</code>, <code>new_message</code>, <code>message_delivered</code>, <code>confirm_seen</code>, <code>sync_complete</code>, <code>error</code>.</li>
-      <li><strong>Field Definitions:</strong> <code>type</code> identifies the frame kind; <code>message_id</code> is a canonical UUID v4 for deduplication and receipts; <code>sender_username</code> and <code>recipient_username</code> identify accounts; <code>encryption_nonce</code> is a 12 B Base64 ChaCha20 nonce; <code>ciphertext</code> holds Base64 encrypted UTF-8 bytes plus the 16 B Poly1305 tag; <code>created_at</code> and <code>read_at</code> are ISO-8601 UTC timestamps; <code>last_received_at</code> is a timezone-aware sync cursor or <code>null</code>; <code>message_ids</code> is a non-empty UUID list; <code>online_usernames</code> lists currently connected peers; <code>username</code> and <code>is_online</code> indicate peer status changes; <code>error_code</code> and <code>error_detail</code> describe protocol errors.</li>
-      <li><strong>Rules:</strong> Handshake requires a valid HS256 access JWT in <code>?token=</code> or closes with code <code>4001</code>. Invalid JSON, schema violations, or conflicting reused <code>message_id</code> payloads return <code>malformed_frame</code>; missing peers return <code>unknown_recipient</code>; unauthorized receipts return <code>invalid_receipt</code>. <code>sync_request</code> replays undelivered or newer rows before sending <code>sync_complete</code>, and duplicate logins trigger <code>Session replaced</code>.</li>
+      <li><strong>Format and Message Types:</strong> Full-duplex UTF-8 JSON frames validated by strict Pydantic v2 models (<code>extra="forbid", strict=True</code> in <code>websocket_messages.py</code>). Client-to-server: <code>send_message</code>, <code>confirm_delivery</code>, <code>confirm_seen</code>, <code>sync_request</code>. Server-to-client: <code>authenticated</code>, <code>presence_changed</code>, <code>message_stored</code>, <code>new_message</code>, <code>message_delivered</code>, <code>confirm_seen</code>, <code>sync_complete</code>, <code>error</code>.</li>
+      <li><strong>Field Definitions:</strong> <code>type</code> identifies frame kind; <code>message_id</code> is a UUID v4 deduplication/receipt key; <code>sender_username</code>/<code>recipient_username</code> identify peers; <code>encryption_nonce</code> (12 B Base64) and <code>ciphertext</code> (Base64 E2EE bytes + 16 B tag) carry payloads; <code>created_at</code>/<code>read_at</code> are ISO-8601 UTC times; <code>last_received_at</code> is the sync cursor; <code>message_ids</code> batches seen ACKs; <code>online_usernames</code>, <code>username</code>, <code>is_online</code> track presence; <code>error_code</code>/<code>error_detail</code> report errors.</li>
+      <li><strong>Rules:</strong> Handshake requires valid HS256 access JWT in <code>?token=</code> or closes with <code>4001</code>. Invalid frames return <code>malformed_frame</code>; missing peers return <code>unknown_recipient</code>; invalid ACKs return <code>invalid_receipt</code>. Server logs incoming <code>encryption_nonce</code>/<code>ciphertext</code>, keeps 5s ping/timeout, and closes replaced sessions with <code>4002</code>.</li>
     </ul>
 
-    <h3>2.2 Protocol B: HTTP/REST JSON API (<code>/api/*</code>)</h3>
+    <h3>2.2 Protocol B: HTTP/REST JSON API &amp; Messaging (<code>/api/*</code>)</h3>
     <ul>
-      <li><strong>Format and Endpoints:</strong> Stateless UTF-8 JSON (<code>Content-Type: application/json</code>). Endpoints: <code>/auth/signup</code>, <code>/auth/login</code>, <code>/auth/refresh</code>; <code>/users</code>, <code>/users/{u}/public-key</code>, <code>/users/me/public-key</code>; <code>/chats</code>, <code>/chats/{u}/history</code>; <code>/health</code>, <code>/metrics</code>, <code>/metrics/client</code>, <code>/metrics/reset</code>.</li>
-      <li><strong>Field Definitions:</strong> <code>username</code>, <code>password</code>, <code>first_name</code>, and <code>last_name</code> store user identity and credentials; <code>public_key</code> is a 32 B Base64 X25519 key; <code>access_token</code>, <code>refresh_token</code>, and <code>token_type</code> hold <code>bearer</code> JWTs; <code>is_online</code> is an O(1) snapshot boolean; <code>unread_count</code> and <code>last_message_at</code> summarize chats; <code>delivered_at</code> and <code>read_at</code> track receipt times; <code>samples[{name,value}]</code> holds non-negative client telemetry batches.</li>
-      <li><strong>Rules:</strong> Protected endpoints require <code>Authorization: Bearer &lt;access_token&gt;</code> (<code>401</code> if missing, expired, or invalid), while <code>/auth/*</code>, <code>/health</code>, and <code>/metrics*</code> are open. <code>signup</code> requires an 8-128 char password and valid 32 B key (<code>400</code>), rejects duplicates (<code>409</code>), and returns <code>201</code>; <code>login</code> and <code>refresh</code> return <code>200</code> or <code>401</code>; missing peers return <code>404</code>; invalid schemas or batches over 500 samples return <code>422</code>.</li>
+      <li><strong>Format and Endpoints:</strong> Stateless UTF-8 JSON. Core endpoints: <code>/auth/{signup,login,refresh}</code>, <code>/users</code>, <code>/users/{u}/public-key</code>, <code>/users/me/public-key</code>, <code>/chats</code>, <code>/chats/{u}/history</code>, <code>/health</code>, <code>/metrics*</code>. Independent HTTP messaging endpoints: <code>POST /api/messages/send</code>, <code>GET /api/messages/poll</code> (~1s poll), and <code>POST /api/messages/receipt</code>.</li>
+      <li><strong>Field Definitions:</strong> Auth/profile fields (<code>username</code>, <code>password</code>, <code>first_name</code>, <code>last_name</code>, <code>public_key</code>, <code>encrypted_private_key</code>, <code>access_token</code>, <code>refresh_token</code>); presence/chat fields (<code>is_online</code>, <code>unread_count</code>, <code>last_message_at</code>, <code>online_usernames</code>); encrypted message/receipt fields (<code>message_id</code>, <code>encryption_nonce</code>, <code>ciphertext</code>, <code>delivered_at</code>, <code>read_at</code>); client telemetry <code>samples[{name,value}]</code>.</li>
+      <li><strong>Rules:</strong> Protected endpoints require <code>Authorization: Bearer &lt;access_token&gt;</code> (<code>401</code> if missing/expired), while <code>/auth/*</code>, <code>/health</code>, and <code>/metrics*</code> are open. Validation returns <code>400</code>/<code>422</code>, duplicates <code>409</code>, missing users <code>404</code>. In HTTP mode, <code>/messages/poll</code> refreshes 5s in-memory presence, returns messages/receipts/online peers without WebSockets, and server logs show ciphertext only.</li>
     </ul>
   </section>
 
   <!-- Page 2 -->
   <section class="page page-break">
-    <h3>2.3 How Protocol A (WebSockets) and Protocol B (HTTP/REST) Differ</h3>
+    <h3>2.3 How Protocol A (WebSockets) and Protocol B (HTTP) Differ</h3>
     <table>
       <thead>
         <tr>
           <th>Aspect</th>
           <th>Protocol A: WebSockets (<code>/api/ws</code>)</th>
-          <th>Protocol B: HTTP/REST (<code>/api/*</code>)</th>
+          <th>Protocol B: HTTP/REST &amp; Polling (<code>/api/*</code>)</th>
         </tr>
       </thead>
       <tbody>
         <tr>
           <td><strong>Transport &amp; State</strong></td>
-          <td>Persistent full-duplex TCP connection (HTTP <code>101</code> upgrade) with stateful session tracking</td>
-          <td>Stateless request/response transactions; no session socket state kept on server</td>
+          <td>Persistent full-duplex TCP connection (HTTP <code>101</code> upgrade) with stateful socket tracking</td>
+          <td>Stateless request/response transactions; no persistent socket; 5s TTL HTTP presence map</td>
         </tr>
         <tr>
           <td><strong>Framing &amp; Push</strong></td>
-          <td>Small binary framing (~2-6 B header); immediate server push without polling</td>
-          <td>Full HTTP headers and Bearer token per request; strictly client-initiated</td>
+          <td>Small binary framing (~2-6 B header); immediate server push + 5s heartbeat</td>
+          <td>Full HTTP headers + Bearer token per call; client-initiated (~1s <code>/messages/poll</code> loop)</td>
         </tr>
         <tr>
           <td><strong>Auth &amp; Error Rules</strong></td>
-          <td><code>?token=</code> JWT checked at handshake (<code>4001</code> close); strict Pydantic frames + JSON <code>error</code></td>
-          <td><code>Authorization: Bearer</code> checked per call; REST codes (<code>200</code>/<code>201</code>/<code>400</code>/<code>401</code>/<code>404</code>/<code>409</code>/<code>422</code>)</td>
+          <td>JWT checked at handshake (<code>4001</code> close); <code>4002</code> session replace; strict JSON <code>error</code> frames</td>
+          <td>Bearer JWT checked per call; REST status codes (<code>200</code>/<code>201</code>/<code>400</code>/<code>401</code>/<code>404</code>/<code>409</code>/<code>422</code>)</td>
         </tr>
         <tr>
           <td><strong>Role in System</strong></td>
-          <td>Real-time E2EE message relay, delivery/seen ACKs, reconnect sync, presence updates</td>
-          <td>Signup, login, token refresh, Discover user list, X25519 keys, chat history, metrics batches</td>
+          <td>Low-latency full-duplex E2EE chat, instant receipts, <code>sync_request</code>, live presence push</td>
+          <td>Auth, directory, keys, history, metrics batches, plus independent HTTP chat/poll/receipt mode</td>
         </tr>
       </tbody>
     </table>
 
     <h3>2.4 Client Interface and Real-Time Metrics Pipeline</h3>
     <ul>
-      <li><strong>Mobile Web UI (<code>client/src/</code>):</strong> Includes Auth screens, Chats list with unread counts, <strong>Discover</strong> (<code>/discover</code> using <code>GET /api/users</code> sorted live via WebSocket <code>presence_changed</code> and <code>authenticated</code> events), encrypted Thread view (with <code>localStorage</code> outbox and status ticks), and the <code>/metrics</code> page.</li>
-      <li><strong>Server Metrics Collector (<code>server/app/metrics/</code>, <code>middlewares/metrics.py</code>):</strong> Keeps bounded <code>deque(maxlen=1000)</code> series (<code>avg</code>, <code>p50</code>, <code>p95</code>), a 10s rolling WebSocket throughput window, a 100-route cap (overflowing to <code>OTHER</code>), and live counts from <code>ConnectionManager</code>. A pure-ASGI middleware wraps <code>send</code> directly, groups templated routes and <code>/assets/*</code>, and skips <code>/api/metrics*</code> and <code>/metrics*</code>.</li>
-      <li><strong>Client Telemetry (<code>client/src/lib/metrics.ts</code>):</strong> Hooks measure <code>apiFetch</code> RTT, E2EE timing/sizes, and WebSocket ACKs, buffer up to 500 samples, and flush every 5s (plus <code>keepalive</code> on tab hide) to <code>POST /api/metrics/client</code>. The <code>/metrics</code> view polls every 1.5s with Pause, Reset, and JSON/CSV export.</li>
+      <li><strong>Mobile Web UI (<code>client/src/</code>):</strong> Includes Auth screens, <strong>Chats</strong> &amp; <strong>ChatThread</strong> (full names, live online status, same-minute grouped bubbles, status ticks, persistent outbox, WS/HTTP switcher), <strong>Discover</strong> (<code>/discover</code> via <code>GET /api/users</code> + live WS presence), and open <code>/metrics</code> dashboard.</li>
+      <li><strong>Server Telemetry (<code>metrics/</code>, <code>middlewares/metrics.py</code>):</strong> Bounded <code>deque(maxlen=1000)</code> series (<code>avg</code>, <code>p50</code>, <code>p95</code>), 10s rolling WS throughput, 100-route cap (<code>OTHER</code>), and unified WS+HTTP live <code>Active Connections</code>. Pure-ASGI middleware groups routes/<code>/assets/*</code> and skips <code>/api/metrics*</code> and <code>/metrics*</code>.</li>
+      <li><strong>Client Telemetry (<code>client/src/lib/metrics.ts</code>):</strong> Buffers <code>apiFetch</code> RTT, E2EE compute/sizes, and WS ACKs (max 500), flushing every 5s (plus <code>keepalive</code> on tab hide) to <code>POST /api/metrics/client</code>; <code>/metrics</code> polls every 1.5s with Pause, Reset, and JSON/CSV export.</li>
     </ul>
 
     <h2>3. Additional Functionalities</h2>
 
     <h3>3.1 User Registration and Persistent Storage (PostgreSQL 16 + Argon2 + JWT)</h3>
     <ul>
-      <li><strong>What it does:</strong> Supports unique account registration and login, protects endpoints, and persists <code>users</code> and <code>messages</code> tables so encrypted chat history survives server restarts and multi-device login.</li>
-      <li><strong>How it works and main design decision:</strong> Passwords (8-128 chars) are hashed with salted <strong>Argon2</strong> (<code>argon2-cffi</code> via <code>run_in_threadpool</code> so hashing never stalls asyncio). <code>signup</code> and <code>login</code> return 15-min HS256 access tokens and 7-day refresh tokens paired with a single-flight client <code>refreshPromise</code> lock; tables auto-initialize from <code>schema.sql</code> via <code>asyncpg</code>.</li>
-      <li><strong>Known limits:</strong> Stateless JWTs have no server revocation list (valid until 15-min expiry); relies on a single local PostgreSQL instance without replication; lacks a composite <code>(sender_username, recipient_username, created_at)</code> index for very large histories.</li>
+      <li><strong>What it does:</strong> Supports unique registration/login, protects endpoints, and persists <code>users</code> (including <code>encrypted_private_key</code>) and <code>messages</code> tables so encrypted chat history survives server restarts and multi-device login.</li>
+      <li><strong>How it works and main design decision:</strong> Passwords (8-128 chars) use salted <strong>Argon2</strong> (<code>argon2-cffi</code> in <code>run_in_threadpool</code> so hashing never blocks <code>asyncio</code>); 15-min HS256 access tokens + 7-day refresh tokens pair with a client single-flight <code>refreshPromise</code> lock; tables auto-apply from <code>schema.sql</code>.</li>
+      <li><strong>Known limits:</strong> Stateless JWTs cannot be revoked before 15-min expiry; single local PostgreSQL instance without replication; HTTP polling currently fetches full user message history and lacks a composite <code>(sender, recipient, created_at)</code> index.</li>
     </ul>
 
     <h3>3.2 Symmetric End-to-End Encryption (<code>@noble/curves</code> + <code>@noble/ciphers</code>)</h3>
     <ul>
-      <li><strong>What it does:</strong> Encrypts all messages on the sender's device so FastAPI and PostgreSQL store and forward only ciphertext and 12-byte nonces, never plaintext.</li>
-      <li><strong>How it works and main design decision:</strong> Signup generates an <strong>X25519</strong> keypair (<code>private_key</code> kept in <code>localStorage</code>, 32 B <code>public_key</code> stored on the server). Shared keys are derived per partner using <strong>ECDH + HKDF-SHA256</strong> (<code>csen503-chat-v1</code>), and messages are encrypted with <strong>ChaCha20-Poly1305</strong> AEAD (+16 B auth tag). Using pure-JS libraries avoids Web Crypto's HTTPS restriction on local <code>http://&lt;LAN_IP&gt;</code> URLs.</li>
-      <li><strong>Known limits:</strong> Trust-on-First-Use (TOFU) server public-key lookup has no out-of-band fingerprint check; static keys lack per-message forward secrecy; storing <code>private_key</code> in <code>localStorage</code> assumes origin isolation, and password-protected encrypted private-key backups enable cross-device history recovery. Legacy accounts without backups must first use their original device. Plain HTTP does not protect login credentials against network interception.</li>
+      <li><strong>What it does:</strong> Encrypts all messages on-device so FastAPI logs and PostgreSQL store/relay only ciphertext and 12-byte nonces, while enabling cross-device encrypted history recovery.</li>
+      <li><strong>How it works and main design decision:</strong> Signup generates an <strong>X25519</strong> keypair (32 B <code>public_key</code> on server; <code>private_key</code> in <code>localStorage</code> plus password-protected <code>scrypt</code> <code>N=8192</code> + <code>ChaCha20-Poly1305</code> backup verified against <code>public_key</code> on login). Shared keys use <strong>ECDH + HKDF-SHA256</strong> (<code>csen503-chat-v1</code>), and messages use <strong>ChaCha20-Poly1305</strong> AEAD (+16 B tag). Pure JS avoids Web Crypto's HTTPS requirement on LAN <code>http://</code>.</li>
+      <li><strong>Known limits:</strong> Trust-on-First-Use key lookup has no out-of-band fingerprint check; static X25519 keys lack forward secrecy; legacy accounts without a backup must log in once on their original device; plain LAN HTTP does not shield login credentials on untrusted networks.</li>
     </ul>
 
     <h2>4. Verification and Demo Setup</h2>
     <ul>
-      <li><strong>Automated and End-to-End Tests:</strong> All <strong>31/31</strong> unit and integration tests pass (<code>server/tests/</code> <strong>20/20</strong> and <code>benchmarks/test_benchmarks.py</code> <strong>11/11</strong>) and <code>vite</code> production build finishes in 3.33s. Live E2E tests against PostgreSQL 16.2 and Uvicorn on <code>172.16.0.2:8000</code> verified 401 on wrong password, token refresh, Arabic and special characters (quotes, braces, pipe, backslash, literal <code>\n</code>/<code>\t</code>), delivery/seen/sync frames, and ciphertext-only DB storage.</li>
-      <li><strong>Demo Procedure (&lt; 4 min):</strong> Start PostgreSQL and <code>python -m app.main --prod</code>, connect phones to the printed LAN URL, check live counts on <code>/metrics</code>, send Arabic/special characters while checking DB ciphertext, test Airplane Mode send/reconnect sync, and test sudden tab close plus server restart history recovery.</li>
+      <li><strong>Automated &amp; Regression Tests:</strong> All <strong>31/31</strong> unit/benchmark tests (<code>server/tests/</code> 20/20, <code>benchmarks/</code> 11/11) and <strong>17/17</strong> Playwright browser E2E tests (<code>client/qa-extended.mjs</code> covering WS, HTTP polling, mixed WS/HTTP chat, 2nd-device recovery, offline recovery, duplicates, and <code>4002</code> replace) pass.</li>
+      <li><strong>Demo Procedure (&lt; 4 min):</strong> Start PostgreSQL and <code>python -m app.main --prod</code>, join phones via printed LAN URL, verify <code>/metrics</code> live counts, send Arabic/special chars checking ciphertext server logs/DB, test Airplane Mode reconnect sync, 2nd-device login, tab close (&lt;10s drop), and server restart durability.</li>
     </ul>
   </section>
 
@@ -299,7 +299,7 @@
 
     <h3>5.2 Metric 2: Application-Layer Protocol Comparison (WebSocket vs. HTTP/REST)</h3>
     <ul>
-      <li><strong>Setup:</strong> Sequential benchmarks (<code>n = 50</code> samples per operation after 2 warmups, <code>172.16.0.2:8000</code>, PostgreSQL 16.2) comparing persistent WebSocket (<code>128 B</code> E2EE, <code>400 B</code> frame) against keep-alive HTTP/REST calls.</li>
+      <li><strong>Setup:</strong> Sequential benchmarks (<code>n = 50</code> samples/operation after 2 warmups, <code>172.16.0.2:8000</code>, PostgreSQL 16.2) comparing persistent WebSocket (<code>128 B</code> E2EE, <code>400 B</code> frame) vs. keep-alive HTTP/REST calls (measures REST ops; HTTP chat mode polls every ~1s).</li>
     </ul>
     <table>
       <thead>
@@ -319,7 +319,7 @@
       </tbody>
     </table>
     <ul>
-      <li><strong>Explanation:</strong> Persistent WS persist+ACK (<strong>5.66 ms</strong>) is <strong>1.82x faster</strong> than empty HTTP <code>/health</code> (<strong>10.31 ms</strong>) and <strong>3.80x faster</strong> than <code>GET /users</code> (<strong>21.52 ms</strong>) because WebSockets authenticate once at handshake and avoid per-request HTTP header overhead and Bearer JWT DB checks.</li>
+      <li><strong>Explanation:</strong> Persistent WS persist+ACK (<strong>5.66 ms</strong>) is <strong>1.82x faster</strong> than empty HTTP <code>/health</code> (<strong>10.31 ms</strong>) and <strong>3.80x faster</strong> than <code>GET /users</code> (<strong>21.52 ms</strong>) because WebSockets authenticate once at handshake and avoid per-request HTTP headers and Bearer JWT DB checks (plus push immediately instead of 1s polling).</li>
     </ul>
 
     <h3>5.3 Metric 3: Additional Feature Comparison (E2EE ChaCha20-Poly1305 Overhead)</h3>
@@ -360,43 +360,9 @@
 
     <h3>Summary</h3>
     <ul>
-      <li>TCP and persistent WebSockets delivered all 1,740 concurrent burst messages with 0% loss or duplication and achieved 1.82-5.39x lower transaction latency than HTTP/REST calls, bounded mainly by PostgreSQL commit concurrency (~246 msg/s).</li>
-      <li>Pure-JS ChaCha20-Poly1305 E2EE operates over plain LAN HTTP with under 0.2 ms crypto CPU cost and ~34-36% wire size expansion, leaving database I/O rather than encryption as the primary bottleneck.</li>
+      <li>TCP and persistent WebSockets delivered all 1,740 concurrent burst messages with 0% loss/duplication and 1.82-5.39x lower transaction latency than REST calls, bounded mainly by PostgreSQL pool concurrency (~246 msg/s).</li>
+      <li>Pure-JS ChaCha20-Poly1305 E2EE operates over plain LAN HTTP at &lt;0.2 ms CPU cost (~34-36% size expansion), with password-derived <code>scrypt</code> (<code>N=8192</code>) backups enabling fast multi-device history recovery.</li>
     </ul>
   </section>
-
-<section>
-<h2>Final Implementation Updates</h2>
-<p>Protocol B now supports independent HTTP messaging through
-<code>POST /api/messages/send</code>,
-<code>GET /api/messages/poll</code>, and
-<code>POST /api/messages/receipt</code>.
-Clients can select either protocol from the interface.
-HTTP polling runs approximately once per second.</p>
-
-<p>Both protocols support encrypted messages, persistent history,
-delivery and seen receipts, offline recovery and duplicate prevention.
-HTTP presence expires after five seconds without polling.</p>
-
-<p>Password-protected private-key backups use scrypt and
-ChaCha20-Poly1305 to enable encrypted history recovery across devices.
-Legacy accounts require an initial backup from their original device.</p>
-
-<p>WebSocket session replacement uses close code 4002.
-The server configures five-second ping intervals and five-second
-ping timeouts. Server logs include encrypted ciphertext and nonces.</p>
-
-<p><strong>Regression results:</strong> 17 of 17 automated browser
-tests passed. Dedicated presence and physical disconnection timing
-tests were not performed. Earlier benchmarks compare WebSocket
-messaging against REST operations rather than the new HTTP
-messaging endpoints.</p>
-
-<p><strong>Limitations:</strong> HTTP polling retrieves full message
-history, presence is maintained in memory, and session replacement
-applies to WebSocket sessions. Plain HTTP is intended for the
-controlled LAN demonstration rather than production deployment.</p>
-</section>
-
 </body>
 </html>

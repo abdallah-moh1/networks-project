@@ -52,6 +52,9 @@ async def touch_http_user(username: str) -> None:
     )
 
     if not was_online:
+        from app.metrics import observe_active_connections
+
+        observe_active_connections()
         await connection_manager._broadcast_presence_changed(
             username, True
         )

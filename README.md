@@ -184,37 +184,9 @@ cd client && npm run build
 - **HTTP & WebSocket Wire Reference:** [server/README.md](server/README.md)
 
 
-## Independent Messaging Protocols
+## Independent Messaging Protocols & Regression Suite
 
-The application supports two selectable messaging modes:
-
-- Protocol A: persistent WebSocket communication.
-- Protocol B: independent HTTP messaging using one-second polling.
-
-HTTP messaging endpoints:
-
-- POST `/api/messages/send`: persist an encrypted message.
-- GET `/api/messages/poll`: retrieve messages, receipts and online users.
-- POST `/api/messages/receipt`: confirm delivery or reading.
-
-Both protocols share encrypted message storage, UUID-based duplicate prevention, delivery receipts and offline recovery.
-
-HTTP presence uses a five-second inactivity timeout. WebSocket ping interval and timeout are each configured to five seconds.
-
-New WebSocket sessions replace older sessions using close code 4002, preventing automatic reconnection conflicts.
-
-Private keys can be recovered across devices using a password-derived scrypt key and ChaCha20-Poly1305 encrypted backup. Existing accounts without a backup must first log in on a device holding their original key.
-
-### Regression Testing
-
-The extended browser regression suite passed 17 of 17 tests, covering both messaging protocols, encrypted history recovery, offline recovery, duplicate prevention and WebSocket session replacement.
-
-Run from the client directory with the server running:
-
-`node qa-extended.mjs`
-
-Playwright and its Chromium browser must be installed.
-
-Dedicated HTTP presence timing and physical network-disconnection timing have not been independently measured. Earlier performance benchmarks compare WebSocket messaging with REST operations, not the new HTTP messaging endpoints.
-
-HTTP polling currently retrieves the user's full message history. Presence is maintained in memory for a single-server deployment. Session replacement applies to WebSocket sessions. Plain LAN HTTP does not protect login credentials against network interception.
+- **Dual Messaging Modes (`HomeLayout.tsx`, `client/src/lib/ws.ts`):** Users can switch between **Protocol A (WebSockets)** and **Protocol B (HTTP polling)** in the UI while messaging peers on either protocol.
+- **HTTP Messaging Endpoints (`server/app/routes/http_messages.py`):** `POST /api/messages/send`, `GET /api/messages/poll` (~1s poll), and `POST /api/messages/receipt`, sharing E2EE, UUID deduplication, receipts, offline recovery, and 5s in-memory HTTP presence (`utils/http_presence.py`).
+- **WebSocket & Key Recovery Updates:** Uses 5s server ping interval/timeout, close code `4002` for session replacement, encrypted nonce/ciphertext server logs, and password-derived `scrypt` (`N=8192`) + `ChaCha20-Poly1305` key backups (`users.encrypted_private_key`) for cross-device history recovery (legacy accounts without backups first log in on their original device).
+- **Extended Browser Regression (`client/qa-extended.mjs`):** Run `node qa-extended.mjs` from `client/` against a running server (requires Playwright + Chromium); passes **17/17** E2E tests across both protocols. *(Note: Earlier `benchmarks/` results compare WebSockets vs. REST endpoints; plain LAN HTTP is intended for controlled local demo environments.)*

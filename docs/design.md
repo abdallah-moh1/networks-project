@@ -163,37 +163,10 @@ All application endpoints live under `/api/*`, while non-`/api` browser routes s
 - **Explanation:** Per-message AEAD compute averages **0.11-0.19 ms** (`encrypt + decrypt`), under **2.2%** of the ~9 ms end-to-end WebSocket + PostgreSQL delivery RTT, and shows no measurable latency penalty between `128 B` (`9.03 ms`) and `1024 B` (`8.57 ms`) frames despite `+33.87%` to `+36.09%` Base64 + 12 B nonce + 16 B Poly1305 tag expansion.
 
 
-## Independent Messaging Protocols
+## Independent Messaging Protocols & Final Improvements
 
-The application supports two selectable messaging modes:
-
-- Protocol A: persistent WebSocket communication.
-- Protocol B: independent HTTP messaging using one-second polling.
-
-HTTP messaging endpoints:
-
-- POST `/api/messages/send`: persist an encrypted message.
-- GET `/api/messages/poll`: retrieve messages, receipts and online users.
-- POST `/api/messages/receipt`: confirm delivery or reading.
-
-Both protocols share encrypted message storage, UUID-based duplicate prevention, delivery receipts and offline recovery.
-
-HTTP presence uses a five-second inactivity timeout. WebSocket ping interval and timeout are each configured to five seconds.
-
-New WebSocket sessions replace older sessions using close code 4002, preventing automatic reconnection conflicts.
-
-Private keys can be recovered across devices using a password-derived scrypt key and ChaCha20-Poly1305 encrypted backup. Existing accounts without a backup must first log in on a device holding their original key.
-
-### Regression Testing
-
-The extended browser regression suite passed 17 of 17 tests, covering both messaging protocols, encrypted history recovery, offline recovery, duplicate prevention and WebSocket session replacement.
-
-Run from the client directory with the server running:
-
-`node qa-extended.mjs`
-
-Playwright and its Chromium browser must be installed.
-
-Dedicated HTTP presence timing and physical network-disconnection timing have not been independently measured. Earlier performance benchmarks compare WebSocket messaging with REST operations, not the new HTTP messaging endpoints.
-
-HTTP polling currently retrieves the user's full message history. Presence is maintained in memory for a single-server deployment. Session replacement applies to WebSocket sessions. Plain LAN HTTP does not protect login credentials against network interception.
+- **Selectable Dual Messaging Modes (`HomeLayout.tsx`, `client/src/lib/ws.ts`):** Clients can switch live between **Protocol A (WebSockets)** and **Protocol B (HTTP polling)** from the sidebar, and users on different protocols message each other seamlessly.
+- **Independent HTTP Messaging (`server/app/routes/http_messages.py`, `utils/http_presence.py`):** Implements `POST /api/messages/send`, `GET /api/messages/poll` (~1s poll cadence), and `POST /api/messages/receipt`, sharing encrypted storage, UUID v4 idempotency, receipts, and offline recovery while uniting WebSocket and 5s-TTL HTTP online presence (`online_users.py`).
+- **WebSocket Session & Heartbeat Tuning:** Server runs `ws_ping_interval=5` / `ws_ping_timeout=5` so sudden disconnects drop within 10s, replaces duplicate sessions with close code `4002` (`Session replaced`, preventing reconnect loops), and logs incoming `encryption_nonce` / `ciphertext` fields.
+- **Cross-Device Key Recovery (`client/src/lib/crypto.ts`, `server/app/routes/auth.py`):** Signup/login wraps the user's X25519 private key in a password-derived `scrypt` (`N=8192`) + `ChaCha20-Poly1305` backup (`users.encrypted_private_key`) and verifies it against `public_key` on a new device; legacy accounts without a backup must log in once on their original device.
+- **Extended Browser Regression Suite (`client/qa-extended.mjs`):** `17/17` Playwright E2E browser checks verify both protocols, mixed WS/HTTP chat, cross-device history recovery, offline recovery, duplicate prevention, and `4002` session replacement (requires Playwright + Chromium installed; dedicated HTTP presence/physical-disconnect timing was not separately benchmarked, and HTTP polling fetches full message history).

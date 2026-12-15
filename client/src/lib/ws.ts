@@ -25,6 +25,7 @@ export function setProtocol(mode: "ws" | "http"): void {
 let httpTimer: ReturnType<typeof setTimeout> | undefined;
 let httpGeneration = 0;
 let httpRunning = false;
+let httpTrigger: (() => void) | null = null;
 
 const RECONNECT_MS = 2_000; // wait 2s between reconnect attempts
 
@@ -61,8 +62,6 @@ let stopped = true; // true after logout / session_replaced -> no auto-reconnect
 let authenticated = false;
 let socketUser: string | null = null; // who this socket is logged in as
 let syncing = false; // true between sync_request and sync_complete
-let pingTimer: ReturnType<typeof setTimeout> | undefined;
-let deadTimer: ReturnType<typeof setTimeout> | undefined;
 let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
 
 export function isConnected(): boolean {
@@ -89,7 +88,6 @@ export function connect(): void {
     // Logged out and in as someone else: drop the old user's socket first.
     const old = socket;
     socket = null;
-    clearHeartbeat();
     old.close();
   }
   if (socket && socket.readyState <= WebSocket.OPEN) return; // already connecting/open
@@ -107,13 +105,10 @@ const ws = new WebSocket(
   socket = ws;
   socketUser = username;
 
-  ws.onopen = () => {
-  resetHeartbeat();
-};
+  ws.onopen = () => {};
 
   ws.onmessage = (event) => {
     if (ws !== socket) return; // frame from an old, replaced socket
-    resetHeartbeat(); // ANY frame from the server proves the connection is alive
     let frame: ServerFrame;
     try {
       frame = JSON.parse(event.data);
@@ -129,7 +124,6 @@ const ws = new WebSocket(
       stopped = true;
       clearTimeout(reconnectTimer);
     }
-    clearHeartbeat();
     authenticated = false;
     socket = null;
     emit({ type: "connection_changed", connected: false });
@@ -168,11 +162,11 @@ function scheduleReconnect(): void {
 export function disconnect(): void {
   httpGeneration++;
   httpRunning = false;
+  httpTrigger = null;
   clearTimeout(httpTimer);
   unsentSeen.clear();
   stopped = true;
   clearTimeout(reconnectTimer);
-  clearHeartbeat();
   authenticated = false;
   const ws = socket;
   socket = null;
@@ -181,14 +175,6 @@ export function disconnect(): void {
 
 // ---------- 2. heartbeat: managed by the WebSocket server ----------
 let pingSentAt = 0;
-
-function resetHeartbeat(): void {
-  clearHeartbeat();
-}
-function clearHeartbeat(): void {
-  clearTimeout(pingTimer);
-  clearTimeout(deadTimer);
-}
 
 // ---------- 3. outbox: messages survive reloads and drops ----------
 export interface OutgoingFrame {
@@ -236,6 +222,10 @@ export function sendEncryptedMessage(
   };
   setPending([...getPending(), frame]);
   if (getProtocol() === "ws" && isConnected()) sendFrame(frame);
+  else if (getProtocol() === "http") {
+    sentAt.set(frame.message_id, performance.now());
+    httpTrigger?.();
+  }
   return frame;
 }
 
@@ -350,7 +340,10 @@ function startHttp(): void {
   stopped = false;
   const generation = ++httpGeneration;
   const received = new Set<string>();
+  const sentStatus = new Map<string, number>();
   let previousOnline = new Set<string>();
+  let inFlight = false;
+  let wakeRequested = false;
 
   const active = () =>
     !stopped &&
@@ -359,7 +352,8 @@ function startHttp(): void {
     getProtocol() === "http";
 
   async function tick(): Promise<void> {
-    if (!active()) return;
+    if (!active() || inFlight) return;
+    inFlight = true;
 
     try {
       // Retry the persistent outbox with the original message IDs.
@@ -374,6 +368,7 @@ function startHttp(): void {
         if (!response.ok) continue;
 
         handleFrame(await response.json());
+        sentStatus.set(frame.message_id, Math.max(sentStatus.get(frame.message_id) ?? 0, 1));
       }
 
       const response = await apiFetch("/api/messages/poll");
@@ -426,25 +421,20 @@ function startHttp(): void {
         if (!active()) return;
 
         if (row.sender_username === username) {
-          emit({
-            type: "message_stored",
-            message_id: row.message_id,
-          });
-
-          if (row.delivered_at) {
-            emit({
-              type: "message_delivered",
-              message_id: row.message_id,
-            });
+          const nextRank = row.read_at ? 3 : row.delivered_at ? 2 : 1;
+          const prevRank = sentStatus.get(row.message_id) ?? 0;
+          if (nextRank > prevRank) {
+            sentStatus.set(row.message_id, nextRank);
+            if (prevRank < 1) {
+              handleFrame({ type: "message_stored", message_id: row.message_id });
+            }
+            if (row.delivered_at && prevRank < 2) {
+              handleFrame({ type: "message_delivered", message_id: row.message_id });
+            }
+            if (row.read_at && prevRank < 3) {
+              emit({ type: "confirm_seen", message_ids: [row.message_id] });
+            }
           }
-
-          if (row.read_at) {
-            emit({
-              type: "confirm_seen",
-              message_ids: [row.message_id],
-            });
-          }
-
           continue;
         }
 
@@ -493,11 +483,27 @@ function startHttp(): void {
         });
       }
     } finally {
+      inFlight = false;
       if (active()) {
-        httpTimer = setTimeout(() => void tick(), 1000);
+        clearTimeout(httpTimer);
+        if (wakeRequested) {
+          wakeRequested = false;
+          void tick();
+        } else {
+          httpTimer = setTimeout(() => void tick(), 1000);
+        }
       }
     }
   }
 
+  httpTrigger = () => {
+    if (!active()) return;
+    if (inFlight) {
+      wakeRequested = true;
+      return;
+    }
+    clearTimeout(httpTimer);
+    void tick();
+  };
   void tick();
 }

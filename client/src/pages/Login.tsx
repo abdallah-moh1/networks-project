@@ -2,7 +2,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { AuthForm } from "../components/AuthForm";
 import { postJson } from "../lib/api";
 import { saveSession, savePrivateKey } from "../lib/storage";
-import { encryptPrivateKey, recoverPrivateKey } from "../lib/crypto";
+import { encryptPrivateKey, matchesPublicKey, recoverPrivateKey } from "../lib/crypto";
 
 const FIELDS = [
   { name: "username", label: "Username", autoComplete: "username" },
@@ -22,10 +22,12 @@ export default function Login() {
     let tokens = await res.json();
 
     try {
-      if (!tokens.encrypted_private_key && localKey) {
-        const backup = await encryptPrivateKey(localKey, password);
-        await recoverPrivateKey(backup, password, tokens.public_key);
+      const hasValidLocalKey = Boolean(
+        localKey && matchesPublicKey(localKey, tokens.public_key),
+      );
 
+      if (!tokens.encrypted_private_key && hasValidLocalKey) {
+        const backup = await encryptPrivateKey(localKey!, password);
         const migration = await postJson("/api/auth/login", {
           username: name,
           password,
@@ -34,16 +36,14 @@ export default function Login() {
 
         if (!migration.ok) return "Could not back up your encryption key.";
         tokens = await migration.json();
-      }
-
-      if (tokens.encrypted_private_key) {
+      } else if (tokens.encrypted_private_key && !hasValidLocalKey) {
         const privateKey = await recoverPrivateKey(
           tokens.encrypted_private_key,
           password,
           tokens.public_key,
         );
         savePrivateKey(name, privateKey);
-      } else if (!localKey) {
+      } else if (!hasValidLocalKey) {
         return "Log in on your original device first to back up your encryption key.";
       }
     } catch {

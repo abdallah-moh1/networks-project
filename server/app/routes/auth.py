@@ -160,12 +160,12 @@ async def login(body: LoginRequest):
     )
 
     return {
-    "public_key": user["public_key"],
-    "encrypted_private_key": backup,
-    **generate_tokens(user["username"]),
-    "first_name": user["first_name"],
-    "last_name": user["last_name"],
-}
+        "public_key": user["public_key"],
+        "encrypted_private_key": backup,
+        **generate_tokens(user["username"]),
+        "first_name": user["first_name"],
+        "last_name": user["last_name"],
+    }
 
 
 # 3. REFRESH ACCESS TOKEN

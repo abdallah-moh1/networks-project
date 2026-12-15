@@ -90,7 +90,22 @@ export function decryptMessage(key: Uint8Array, nonceB64: string, ciphertextB64:
 }
 
 
-// Password-protected private-key backup.
+// Password-protected private-key backup (N=8192 keeps Safari/mobile RAM <=8 MiB without UI lag).
+const SCRYPT_N = 8192;
+const SCRYPT_LEGACY_N = 131072;
+const ALLOWED_SCRYPT_N = new Set([4096, 8192, 16384, 32768, 65536, 131072]);
+
+export function matchesPublicKey(
+  privateKeyB64: string,
+  expectedPublicKeyB64: string,
+): boolean {
+  try {
+    return toB64(x25519.getPublicKey(fromB64(privateKeyB64))) === expectedPublicKeyB64;
+  } catch {
+    return false;
+  }
+}
+
 export async function encryptPrivateKey(
   privateKey: string,
   password: string,
@@ -98,14 +113,16 @@ export async function encryptPrivateKey(
   const salt = randomBytes(16);
   const nonce = randomBytes(12);
   const key = await scryptAsync(password, salt, {
-    N: 131072, r: 8, p: 1, dkLen: 32,
-    maxmem: 256 * 1024 * 1024,
+    N: SCRYPT_N, r: 8, p: 1, dkLen: 32,
+    asyncTick: 10,
+    maxmem: 64 * 1024 * 1024,
   });
   try {
     const ciphertext = chacha20poly1305(key, nonce)
       .encrypt(fromB64(privateKey));
     return JSON.stringify({
       version: 1,
+      n: SCRYPT_N,
       salt: toB64(salt),
       nonce: toB64(nonce),
       ciphertext: toB64(ciphertext),
@@ -123,6 +140,11 @@ export async function recoverPrivateKey(
   const data = JSON.parse(backup);
   if (data.version !== 1) throw new Error("Unsupported key backup");
 
+  const n = data.n === undefined ? SCRYPT_LEGACY_N : Number(data.n);
+  if (!Number.isInteger(n) || !ALLOWED_SCRYPT_N.has(n)) {
+    throw new Error("Invalid key backup parameters");
+  }
+
   const salt = fromB64(data.salt);
   const nonce = fromB64(data.nonce);
   const ciphertext = fromB64(data.ciphertext);
@@ -133,7 +155,8 @@ export async function recoverPrivateKey(
   }
 
   const key = await scryptAsync(password, salt, {
-    N: 131072, r: 8, p: 1, dkLen: 32,
+    N: n, r: 8, p: 1, dkLen: 32,
+    asyncTick: 10,
     maxmem: 256 * 1024 * 1024,
   });
 
